@@ -740,7 +740,7 @@ Só controla a execução: lê a linha de comando, confere programas e bancos, c
 ## 7. Pendências e plano de melhorias
 
 O código não tem TODOs, FIXMEs nem testes marcados com `skip "known bug"`. As pendências abaixo vêm da análise do
-código, dos documentos do repositório e de dois pedidos do mantenedor (marcados como "pedido"). Os passos de
+código, dos documentos do repositório e de três pedidos do mantenedor (marcados como "pedido"). Os passos de
 implementação são uma proposta.
 
 | ID | Prioridade | Pendência | Tipo |
@@ -755,6 +755,7 @@ implementação são uma proposta.
 | [B1](#b1-pipes-para-head-contra-a-convenção-do-projeto) | baixa | Pipes para `head` contra a convenção do projeto | trecho frágil |
 | [B2](#b2-mostrar-na-tabela-o-valor-do-bacdive-usado-em-cada-filtro) | baixa | Mostrar na tabela o valor do BacDive usado em cada filtro | usabilidade |
 | [B3](#b3-próximos-passos-já-previstos-no-readme) | baixa | Próximos passos já previstos no README | evolução |
+| [B4](#b4-tabela-de-metadados-adicionais-do-biosample) | baixa | Tabela de metadados adicionais do BioSample | pedido, evolução |
 
 ### Prioridade alta: corrigir antes do próximo uso real
 
@@ -912,6 +913,47 @@ Próximo passo: acrescentar as colunas dos traços usados nos filtros da consult
 
 - Banco de k-mers dos genomas finais (ex.: `kounta`).
 - Análises do banco em R.
+
+#### B4. Tabela de metadados adicionais do BioSample
+
+*Tipo: pedido, evolução.* A ideia é recuperar informações dos genomas que não estão nas colunas usuais do NCBI, como
+temperatura de crescimento, tipo de amostra e condições de cultivo. Essas informações estão nos atributos livres da
+BioSample.
+
+**O que o código faz hoje:**
+
+- Os atributos da BioSample (`Assembly BioSample Attribute Name` e `Assembly BioSample Attribute Value`) só existem
+  em `complete-metadata.tsv`.
+  - Essa tabela só é escrita com `--complete-table`, que é lento (horas para Bacteria), e a busca não a usa.
+  - Segundo o mantenedor, os atributos ficam nas colunas 51 e 52 **[a confirmar]**. O módulo acha as colunas pelo
+    nome, então a posição pode mudar com a versão do `dataformat`.
+  - *(fonte: `modules/download-reference-db-ncbi.sh:16-19, 39, 56, 453-454`)*
+- Nomes e valores ficam alinhados: o n-ésimo nome corresponde ao n-ésimo valor, separados por `;`.
+  - Um valor vazio vira `NULL`, e um `;` dentro de um valor vira `,`.
+  - *(fonte: `modules/download-reference-db-ncbi.sh` · `PAIRED_FIELD_GROUPS`, `merge_rows_by_accession_paired`)*
+- As tabelas da busca já têm `ASSEMBLY_BIOSAMPLE_ACCESSION`, `ASSEMBLY_BIOPROJECT_LINEAGE_ACCESSION` (da montagem) e
+  `ASSEMBLY_BIOSAMPLE_BIOPROJECT_ACCESSION` (da amostra). *(fonte: `modules/download-reference-db-ncbi.sh:99`)*
+- **A BioSample não traz o PMID** do artigo de onde vieram as informações de cultivo. O PMID fica no BioProject, e o
+  código ainda não consulta o BioProject.
+  - Também falta definir de onde ler a publicação do BioProject: E-utilities, `esummary`/`efetch` com
+    `db=bioproject` **[a confirmar]**.
+
+**Próximos passos:**
+
+1. Levar os dois campos de atributos para a tabela da busca (`FIELDS` de `download-reference-db-ncbi.sh`), sem
+   depender de `--complete-table`.
+   - Isso muda a tabela de referência, então é preciso subir `PF_REFDB_FORMAT_NCBI`, refazer o *fixture* e
+     publicar um pacote novo no Zenodo (ver A1).
+2. Escrever um arquivo separado em `GENOME-METADATA/`, por exemplo `biosample-attributes.tsv` **[nome a confirmar]**.
+   - O arquivo fica em formato longo: uma linha por genoma e atributo.
+   - Colunas: o acesso do genoma (`GCA_` ou `GCF_`, conforme `-s/--assembly-source`; nunca os dois misturados),
+     `ASSEMBLY_BIOSAMPLE_ACCESSION`, as duas BioProjects, `BIOSAMPLE_ATTRIBUTE_NAME`, `BIOSAMPLE_ATTRIBUTE_VALUE`
+     e, depois, o PMID do BioProject.
+   - Os valores vazios passam por `format_tsv` (regra do `NULL`).
+   - *(fonte: `main-prokfinder.sh:1095` · `METADATA_DIR`)*
+3. Acrescentar uma coluna com o PMID (ou os PMIDs) do BioProject, com cache por BioProject para não repetir as
+   consultas na re-execução.
+4. Testar com o *fixture* (`tests/module`) e um BioSample de exemplo em `tests/expected/`.
 
 ---
 
