@@ -977,8 +977,14 @@ BioSample.
        - O primeiro valor fica na coluna sem número (`SAMPLE_TYPE`), que é a padrão. O segundo vai para
          `SAMPLE_TYPE_2`, e assim por diante, até o maior número de valores visto entre os genomas da tabela.
        - Em todo genoma que não tem valor repetido, as colunas numeradas ficam `NULL`.
-       - As colunas numeradas só existem para os atributos que repetem em algum genoma. Em *Bacillus*, o máximo foi
-         2 valores (por exemplo, `SAMPLE_TYPE` e `SAMPLE_TYPE_2`).
+       - **A estrutura da tabela não é fixa:** ela é calculada a cada execução, sobre os genomas do conjunto do
+         usuário.
+         - A primeira passagem conta, para cada atributo, o maior número de valores num mesmo genoma do conjunto,
+           e só então define as colunas.
+         - Um atributo ganha colunas numeradas só se repetir em algum genoma desse conjunto. Num conjunto pequeno,
+           talvez nenhuma coluna numerada seja criada.
+         - O máximo de 2 valores visto em *Bacillus* (por exemplo, `SAMPLE_TYPE` e `SAMPLE_TYPE_2`) é só um exemplo,
+           não um limite do código.
        - A ordem dos valores segue a do registro da BioSample **[a confirmar]**.
      - Os números estão em "Verificação nos metadados de *Bacillus*", abaixo.
    - *(fonte: `main-prokfinder.sh:1095` · `METADATA_DIR`; `dataformat tsv genome --help`)*
