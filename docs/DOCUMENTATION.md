@@ -954,33 +954,50 @@ BioSample.
      em várias linhas. *(fonte: `modules/download-reference-db-ncbi.sh` · comentário de
      `merge_rows_by_accession_paired`)*
    - Por isso, a tabela é montada em duas passagens:
-     1. Juntar os nomes de todos os atributos dos genomas, em minúsculas e com espaço trocado por `_`, para que
+     1. Juntar os nomes de todos os atributos dos genomas, em MAIÚSCULAS e com espaço trocado por `_`, para que
         variantes do mesmo nome caiam na mesma coluna. Exemplo: `Growth Temperature` e `growth temperature` viram
-        `growth_temperature`.
+        `GROWTH_TEMPERATURE`.
      2. Para cada acesso, escrever o valor de cada atributo na coluna dele. Um atributo que o genoma não tem fica
         `NULL`, pela regra única de `format_tsv`.
    - Colunas fixas, antes dos atributos:
      - o acesso do genoma (`GCA_` ou `GCF_`, conforme `-s/--assembly-source`; nunca os dois misturados);
      - `ASSEMBLY_BIOSAMPLE_ACCESSION` e as duas BioProjects;
-     - o pacote da BioSample (`assminfo-biosample-package`, que existe no `dataformat`);
-     - os identificadores da BioSample (`assminfo-biosample-ids-*`, com o acesso do SRA);
+     - o pacote da BioSample (`assminfo-biosample-package`, que existe no `dataformat`; por exemplo `Microbe.1.0`,
+       `Pathogen.env.1.0` e `MIGS.ba.6.0`);
+     - uma coluna só para o acesso do SRA, por exemplo `BIOSAMPLE_SRA_ACCESSION` **[nome a confirmar]**. Ela vem do
+       identificador da BioSample com `db` = `SRA` (`assminfo-biosample-ids-*`) e serve apenas para identificar a
+       origem do genoma. Os outros identificadores (nome da amostra, centros de sequenciamento) não entram;
      - e, depois, o PMID do BioProject.
    - Para que servem os identificadores: com as leituras brutas, o usuário pode remontar os genomas de forma
      padronizada e personalizada, sem os vieses das montagens depositadas.
-   - Pontos **[a confirmar]**:
-     - o que fazer quando, depois da normalização, o mesmo atributo tem dois valores no mesmo genoma (juntar com
-       `;`?);
-     - se os nomes dos atributos ficam em minúsculas no cabeçalho ou ganham um prefixo em MAIÚSCULAS, como
-       `BIOSAMPLE_`, porque a convenção pede MAIÚSCULAS nas colunas do Prokfinder;
-     - se os identificadores ganham uma coluna por banco (`ids-db`, por exemplo SRA).
+   - Um mesmo genoma pode ter o mesmo atributo duas vezes com valores diferentes. É raro, mas acontece, e a
+     repetição já vem do próprio registro da BioSample, não da normalização.
+     - Regra proposta: descartar os valores `NULL` e os repetidos, e juntar o que sobrar com `;`.
+     - Os números estão em "Verificação nos metadados de *Bacillus*", abaixo.
    - *(fonte: `main-prokfinder.sh:1095` · `METADATA_DIR`; `dataformat tsv genome --help`)*
-3. Verificar se a BioSample traz o acesso da amostra do SRA (`SRS`/`ERS`) ou o das corridas (`SRR`/`ERR`)
-   **[a confirmar]**.
-   - Para baixar as leituras (por exemplo, com `fastq-dl`) é preciso chegar às corridas. Se a BioSample só trouxer a
-     amostra, falta consultar o SRA (E-utilities, `db=sra`).
+3. A BioSample traz só o acesso da **amostra** do SRA (`SRS`, `ERS` ou `DRS`), nunca o das corridas
+   (`SRR`/`ERR`/`DRR`).
+   - Para baixar as leituras (por exemplo, com `fastq-dl`), é preciso consultar o SRA (E-utilities, `db=sra`) para
+     achar as corridas de cada amostra. Isso pode ser um passo opcional, com cache.
 4. Acrescentar uma coluna com o PMID (ou os PMIDs) do BioProject, com cache por BioProject para não repetir as
    consultas na re-execução.
 5. Testar com o *fixture* (`tests/module`) e um BioSample de exemplo em `tests/expected/`.
+
+**Verificação nos metadados de *Bacillus*.** Feita em 14/11/2026 com
+`datasets summary genome taxon 1386 --assembly-source genbank --as-json-lines`, `datasets` 18.35.0, sobre 19 842
+montagens.
+
+| O que foi verificado | Resultado |
+|---|---|
+| Montagens com atributos da BioSample | 19 842 (todas) |
+| Nomes de atributos distintos | 609 originais, 587 depois da normalização (MAIÚSCULAS, espaço → `_`) |
+| Mesmo atributo com valores diferentes no mesmo genoma | 70 genomas (0,35%); 67 depois de descartar os valores `NULL` de `PF_AWK_NULL` |
+| Desses, causados pela normalização dos nomes | 0: a repetição já existe no registro da BioSample |
+| Atributos mais afetados | `sample_type` (58 genomas; por exemplo `GCA_057640475.1`: "tissue sample" e "metagenomic assembly"), `culture_collection` (`GCA_006094335.1`: "ATCC:14580" e "DSM:13"), `env_medium`, `env_local_scale`, `strain`, `isolation_source` |
+| Mesmo atributo repetido com o mesmo valor | `source_type` (32 genomas), `scientific_name`, `sample_type`, `Tax ID`, `sample_name` |
+| Montagens com acesso do SRA | 9 628 (48,5%), no máximo um por montagem: `SRS` 8 607, `ERS` 802, `DRS` 219 |
+| Outros identificadores da BioSample | nome da amostra (18 287) e de centros (CFSAN, DOE JGI, …) |
+| Pacotes mais comuns | `Microbe.1.0` (12 330), `Pathogen.env.1.0` (2 243), `MIGS.ba.6.0` (1 457), `Generic.1.0` (1 310), `Pathogen.cl.1.0` (852) |
 
 ---
 
