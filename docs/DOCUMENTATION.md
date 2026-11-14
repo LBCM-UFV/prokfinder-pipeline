@@ -972,7 +972,14 @@ BioSample.
      padronizada e personalizada, sem os vieses das montagens depositadas.
    - Um mesmo genoma pode ter o mesmo atributo duas vezes com valores diferentes. É raro, mas acontece, e a
      repetição já vem do próprio registro da BioSample, não da normalização.
-     - Regra proposta: descartar os valores `NULL` e os repetidos, e juntar o que sobrar com `;`.
+     - Regra: descartar os valores `NULL` e os repetidos. Os valores que sobrarem **não são juntados numa célula**
+       (nada de `;`): cada um vai para uma coluna própria.
+       - O primeiro valor fica na coluna sem número (`SAMPLE_TYPE`), que é a padrão. O segundo vai para
+         `SAMPLE_TYPE_2`, e assim por diante, até o maior número de valores visto entre os genomas da tabela.
+       - Em todo genoma que não tem valor repetido, as colunas numeradas ficam `NULL`.
+       - As colunas numeradas só existem para os atributos que repetem em algum genoma. Em *Bacillus*, o máximo foi
+         2 valores (por exemplo, `SAMPLE_TYPE` e `SAMPLE_TYPE_2`).
+       - A ordem dos valores segue a do registro da BioSample **[a confirmar]**.
      - Os números estão em "Verificação nos metadados de *Bacillus*", abaixo.
    - *(fonte: `main-prokfinder.sh:1095` · `METADATA_DIR`; `dataformat tsv genome --help`)*
 3. A BioSample traz só o acesso da **amostra** do SRA (`SRS`, `ERS` ou `DRS`), nunca o das corridas
@@ -991,7 +998,7 @@ montagens.
 |---|---|
 | Montagens com atributos da BioSample | 19 842 (todas) |
 | Nomes de atributos distintos | 609 originais, 587 depois da normalização (MAIÚSCULAS, espaço → `_`) |
-| Mesmo atributo com valores diferentes no mesmo genoma | 70 genomas (0,35%); 67 depois de descartar os valores `NULL` de `PF_AWK_NULL` |
+| Mesmo atributo com valores diferentes no mesmo genoma | 70 genomas (0,35%); 67 depois de descartar os valores `NULL` de `PF_AWK_NULL`; no máximo 2 valores por atributo (9 atributos) |
 | Desses, causados pela normalização dos nomes | 0: a repetição já existe no registro da BioSample |
 | Atributos mais afetados | `sample_type` (58 genomas; por exemplo `GCA_057640475.1`: "tissue sample" e "metagenomic assembly"), `culture_collection` (`GCA_006094335.1`: "ATCC:14580" e "DSM:13"), `env_medium`, `env_local_scale`, `strain`, `isolation_source` |
 | Mesmo atributo repetido com o mesmo valor | `source_type` (32 genomas), `scientific_name`, `sample_type`, `Tax ID`, `sample_name` |
