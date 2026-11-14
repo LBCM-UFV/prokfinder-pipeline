@@ -945,21 +945,35 @@ BioSample.
 
 **Próximos passos:**
 
-1. Levar os campos de atributos e de identificadores para a tabela da busca (`FIELDS` de `download-reference-db-ncbi.sh`), sem
+1. Levar os campos de atributos, de identificadores e do pacote para a tabela da busca (`FIELDS` de `download-reference-db-ncbi.sh`), sem
    depender de `--complete-table`.
    - Isso muda a tabela de referência, então é preciso subir `PF_REFDB_FORMAT_NCBI`, refazer o *fixture* e
      publicar um pacote novo no Zenodo (ver A1).
-2. Escrever um arquivo separado em `GENOME-METADATA/`, por exemplo `biosample-attributes.tsv` **[nome a confirmar]**.
-   - O arquivo fica em formato longo: uma linha por genoma e atributo.
-   - Colunas: o acesso do genoma (`GCA_` ou `GCF_`, conforme `-s/--assembly-source`; nunca os dois misturados),
-     `ASSEMBLY_BIOSAMPLE_ACCESSION`, as duas BioProjects, `BIOSAMPLE_ATTRIBUTE_NAME`, `BIOSAMPLE_ATTRIBUTE_VALUE`
-     e, depois, o PMID do BioProject.
-   - Os identificadores da BioSample entram no mesmo arquivo, com `BIOSAMPLE_ID_DB`, `BIOSAMPLE_ID_LABEL` e
-     `BIOSAMPLE_ID_VALUE` (o acesso do SRA, por exemplo) **[nomes e formato a confirmar]**.
-   - Para que serve: com as leituras brutas, o usuário pode remontar os genomas de forma padronizada e personalizada,
-     sem os vieses das montagens depositadas.
-   - Os valores vazios passam por `format_tsv` (regra do `NULL`).
-   - *(fonte: `main-prokfinder.sh:1095` · `METADATA_DIR`)*
+2. Escrever `GENOME-METADATA/biosample-metadata.tsv`, com **uma linha por genoma**. Cada acesso aparece uma vez só.
+   - Na extração, o `dataformat` cria uma linha para cada atributo de um genoma, e o mesmo `GCA_`/`GCF_` se repete
+     em várias linhas. *(fonte: `modules/download-reference-db-ncbi.sh` · comentário de
+     `merge_rows_by_accession_paired`)*
+   - Por isso, a tabela é montada em duas passagens:
+     1. Juntar os nomes de todos os atributos dos genomas, em minúsculas e com espaço trocado por `_`, para que
+        variantes do mesmo nome caiam na mesma coluna. Exemplo: `Growth Temperature` e `growth temperature` viram
+        `growth_temperature`.
+     2. Para cada acesso, escrever o valor de cada atributo na coluna dele. Um atributo que o genoma não tem fica
+        `NULL`, pela regra única de `format_tsv`.
+   - Colunas fixas, antes dos atributos:
+     - o acesso do genoma (`GCA_` ou `GCF_`, conforme `-s/--assembly-source`; nunca os dois misturados);
+     - `ASSEMBLY_BIOSAMPLE_ACCESSION` e as duas BioProjects;
+     - o pacote da BioSample (`assminfo-biosample-package`, que existe no `dataformat`);
+     - os identificadores da BioSample (`assminfo-biosample-ids-*`, com o acesso do SRA);
+     - e, depois, o PMID do BioProject.
+   - Para que servem os identificadores: com as leituras brutas, o usuário pode remontar os genomas de forma
+     padronizada e personalizada, sem os vieses das montagens depositadas.
+   - Pontos **[a confirmar]**:
+     - o que fazer quando, depois da normalização, o mesmo atributo tem dois valores no mesmo genoma (juntar com
+       `;`?);
+     - se os nomes dos atributos ficam em minúsculas no cabeçalho ou ganham um prefixo em MAIÚSCULAS, como
+       `BIOSAMPLE_`, porque a convenção pede MAIÚSCULAS nas colunas do Prokfinder;
+     - se os identificadores ganham uma coluna por banco (`ids-db`, por exemplo SRA).
+   - *(fonte: `main-prokfinder.sh:1095` · `METADATA_DIR`; `dataformat tsv genome --help`)*
 3. Verificar se a BioSample traz o acesso da amostra do SRA (`SRS`/`ERS`) ou o das corridas (`SRR`/`ERR`)
    **[a confirmar]**.
    - Para baixar as leituras (por exemplo, com `fastq-dl`) é preciso chegar às corridas. Se a BioSample só trouxer a
