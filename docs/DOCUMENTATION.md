@@ -931,6 +931,11 @@ BioSample.
 - Nomes e valores ficam alinhados: o n-ésimo nome corresponde ao n-ésimo valor, separados por `;`.
   - Um valor vazio vira `NULL`, e um `;` dentro de um valor vira `,`.
   - *(fonte: `modules/download-reference-db-ncbi.sh` · `PAIRED_FIELD_GROUPS`, `merge_rows_by_accession_paired`)*
+- Os identificadores da BioSample (`assminfo-biosample-ids-db`, `-label` e `-value`, que o `dataformat` escreve como
+  `Assembly BioSample Sample Identifiers ...`) também só estão em `complete-metadata.tsv`. Eles ficam alinhados entre
+  si, como os atributos.
+  - Esses campos trazem o vínculo com o **SRA**, isto é, com as leituras brutas usadas na montagem.
+  - *(fonte: `modules/download-reference-db-ncbi.sh` · `PAIRED_FIELD_GROUPS`; `dataformat tsv genome --help`)*
 - As tabelas da busca já têm `ASSEMBLY_BIOSAMPLE_ACCESSION`, `ASSEMBLY_BIOPROJECT_LINEAGE_ACCESSION` (da montagem) e
   `ASSEMBLY_BIOSAMPLE_BIOPROJECT_ACCESSION` (da amostra). *(fonte: `modules/download-reference-db-ncbi.sh:99`)*
 - **A BioSample não traz o PMID** do artigo de onde vieram as informações de cultivo. O PMID fica no BioProject, e o
@@ -940,7 +945,7 @@ BioSample.
 
 **Próximos passos:**
 
-1. Levar os dois campos de atributos para a tabela da busca (`FIELDS` de `download-reference-db-ncbi.sh`), sem
+1. Levar os campos de atributos e de identificadores para a tabela da busca (`FIELDS` de `download-reference-db-ncbi.sh`), sem
    depender de `--complete-table`.
    - Isso muda a tabela de referência, então é preciso subir `PF_REFDB_FORMAT_NCBI`, refazer o *fixture* e
      publicar um pacote novo no Zenodo (ver A1).
@@ -949,11 +954,19 @@ BioSample.
    - Colunas: o acesso do genoma (`GCA_` ou `GCF_`, conforme `-s/--assembly-source`; nunca os dois misturados),
      `ASSEMBLY_BIOSAMPLE_ACCESSION`, as duas BioProjects, `BIOSAMPLE_ATTRIBUTE_NAME`, `BIOSAMPLE_ATTRIBUTE_VALUE`
      e, depois, o PMID do BioProject.
+   - Os identificadores da BioSample entram no mesmo arquivo, com `BIOSAMPLE_ID_DB`, `BIOSAMPLE_ID_LABEL` e
+     `BIOSAMPLE_ID_VALUE` (o acesso do SRA, por exemplo) **[nomes e formato a confirmar]**.
+   - Para que serve: com as leituras brutas, o usuário pode remontar os genomas de forma padronizada e personalizada,
+     sem os vieses das montagens depositadas.
    - Os valores vazios passam por `format_tsv` (regra do `NULL`).
    - *(fonte: `main-prokfinder.sh:1095` · `METADATA_DIR`)*
-3. Acrescentar uma coluna com o PMID (ou os PMIDs) do BioProject, com cache por BioProject para não repetir as
+3. Verificar se a BioSample traz o acesso da amostra do SRA (`SRS`/`ERS`) ou o das corridas (`SRR`/`ERR`)
+   **[a confirmar]**.
+   - Para baixar as leituras (por exemplo, com `fastq-dl`) é preciso chegar às corridas. Se a BioSample só trouxer a
+     amostra, falta consultar o SRA (E-utilities, `db=sra`).
+4. Acrescentar uma coluna com o PMID (ou os PMIDs) do BioProject, com cache por BioProject para não repetir as
    consultas na re-execução.
-4. Testar com o *fixture* (`tests/module`) e um BioSample de exemplo em `tests/expected/`.
+5. Testar com o *fixture* (`tests/module`) e um BioSample de exemplo em `tests/expected/`.
 
 ---
 
