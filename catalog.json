@@ -1186,6 +1186,11 @@
       "usage": "Usage: pf_registry_package <registry> <DB> <format>"
     },
     {
+      "name": "pf_registry_formats",
+      "summary": "Prints the table formats of the packages of a database in the registry, in increasing order and separated by commas (nothing if there is none)",
+      "usage": "Usage: pf_registry_formats <registry> <DB>"
+    },
+    {
       "name": "pf_refdb_from_package",
       "summary": "Returns 0 if <db_dir> was installed from a Zenodo package (so it has no raw files to rebuild the tables from)",
       "usage": "Usage: pf_refdb_from_package <db_dir>"

@@ -230,6 +230,16 @@ PACKAGE	GTDB	4	new.tar.gz	bbb
     assert_output_equals ""
 }
 
+@test "pf_registry_formats: the formats of the packages of a database, in increasing order" {
+    printf 'HOST\th.test\nRECORD\t42\nPACKAGE\tGTDB\t10\tb.tar.gz\tbbb\nPACKAGE\tGTDB\t4\ta.tar.gz\taaa\nPACKAGE\tNCBI\t3\tn.tar.gz\tccc\n' > registry.tsv
+    run pf_eval 'pf_registry_formats registry.tsv GTDB'
+    assert_output_equals "4,10"
+    run pf_eval 'pf_registry_formats registry.tsv NCBI'
+    assert_output_equals "3"
+    run pf_eval 'pf_registry_formats registry.tsv BACDIVE'
+    assert_output_equals ""
+}
+
 @test "pf_refdb_from_package: only checkpoints with a package line" {
     mkdir -p a b
     printf 'format=3

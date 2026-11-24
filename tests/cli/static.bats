@@ -13,6 +13,16 @@ bash_scripts() {
         "${PF_TESTS}"/bin/{datasets,checkm2,busco,gtdbtk,skder}
 }
 
+@test "refdb-zenodo.tsv has a package for the table format of each database the code reads" {
+    skip "known bug: refdb-zenodo.tsv has no package of the current formats (A1 / etapa 7; remove this skip when they are published)"
+    local DB FORMAT
+    for DB in NCBI BACDIVE GTDB; do
+        FORMAT="$(pf_var "PF_REFDB_FORMAT_${DB}")"
+        run pf_eval "pf_registry_package '${PF_ROOT}/refdb-zenodo.tsv' ${DB} ${FORMAT}"
+        [[ -n "${output}" ]] || { echo "no ${DB} package of the format ${FORMAT} in refdb-zenodo.tsv" >&2; return 1; }
+    done
+}
+
 @test "bash -n: every script has a valid syntax" {
     local FILE
     while IFS= read -r FILE; do

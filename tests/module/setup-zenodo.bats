@@ -282,6 +282,14 @@ setup() {
     assert_output_contains "Use setup --from-source"
 }
 
+@test "the error of a missing package says which formats the registry has" {
+    sed $'s/^PACKAGE\tGTDB\t[0-9]*\t/PACKAGE\tGTDB\t1\t/' "${REGISTRY}" > old-registry.tsv
+    run env PATH="${PF_TESTS}/bin:${PATH}" bash "$(pf_main_with_registry old-registry.tsv)" --refdb-dir old-format-refdb -o results setup
+    assert_failure
+    assert_output_contains "GTDB format 1)"
+    assert_output_contains "Use setup --from-source"
+}
+
 @test "setup has no --yes, --ncbi-complete-metadata or --refdb-registry" {
     local OPTION
     for OPTION in --yes --ncbi-complete-metadata; do

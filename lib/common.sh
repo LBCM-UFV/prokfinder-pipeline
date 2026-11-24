@@ -761,6 +761,13 @@ pf_registry_package() {
     awk -F'\t' -v db="$2" -v fmt="$3" '{ sub(/\r$/, "") } $1 == "PACKAGE" && $2 == db && $3 == fmt { print $4 "\t" $5; exit }' "$1"
 }
 
+# Prints the table formats of the packages of a database in the registry, in increasing order and separated by commas
+# (nothing if there is none)
+# Usage: pf_registry_formats <registry> <DB>
+pf_registry_formats() {
+    awk -F'\t' -v db="$2" '{ sub(/\r$/, "") } $1 == "PACKAGE" && $2 == db { print $3 }' "$1" | LC_ALL=C sort -n -u | paste -sd, -
+}
+
 # Returns 0 if <db_dir> was installed from a Zenodo package (so it has no raw files to rebuild the tables from)
 # Usage: pf_refdb_from_package <db_dir>
 pf_refdb_from_package() {
@@ -801,7 +808,9 @@ pf_install_refdb_package() {
     RECORD="$(pf_registry_value "${REGISTRY}" RECORD)"
     ENTRY="$(pf_registry_package "${REGISTRY}" "${DB}" "${FORMAT}")"
     if [[ -z "${HOST}" || -z "${RECORD}" || -z "${ENTRY}" ]]; then
-        die "No Zenodo package with the ${DB} table format ${FORMAT} that this version of Prokfinder reads (registry ${REGISTRY}). Use setup --from-source to build the database from its sources."
+        local OFFERED
+        OFFERED="$(pf_registry_formats "${REGISTRY}" "${DB}")"
+        die "No Zenodo package with the ${DB} table format ${FORMAT} that this version of Prokfinder reads (registry ${REGISTRY}: ${DB} format ${OFFERED:-none}). Use setup --from-source to build the database from its sources."
     fi
     FILE="${ENTRY%%$'\t'*}"
     MD5="${ENTRY#*$'\t'}"
