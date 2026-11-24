@@ -228,6 +228,9 @@ if [[ "${GTDBTK_OK}" -eq 1 ]]; then
     log "message" "GTDB-Tk ani_rep: $(( N_NOT_IN_GTDB - $(count_lines "${WORK_DIR}/ani_pending.txt") )) genome(s) reused from cache; ${N_ANI_RUN} to compare with the GTDB representative genomes."
 
     if [[ "${N_ANI_RUN}" -gt 0 ]]; then
+        if [[ -n "${MEMORY_GB}" ]] && (( MEMORY_GB < PF_GTDBTK_ANI_MIN_MEMORY_GB )); then
+            die "gtdbtk ani_rep needs at least ${PF_GTDBTK_ANI_MIN_MEMORY_GB} GB of RAM and --memory is ${MEMORY_GB} GB (it has no low-memory mode, and a job that uses more than it asked for is killed). Use --memory ${PF_GTDBTK_ANI_MIN_MEMORY_GB} or more."
+        fi
         RUN_DIR="${GTDBTK_DIR}/ani_rep_$(date +%Y%m%d_%H%M%S)"
         mkdir -p "${RUN_DIR}/tmp"
         log "message" "  gtdbtk ani_rep: ANI of ${N_ANI_RUN} genome(s) to the GTDB representative genomes (${THREADS} CPUs)..."

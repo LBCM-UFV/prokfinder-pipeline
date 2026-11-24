@@ -469,6 +469,11 @@ pf_citation() {
 # shellcheck disable=SC2034
 PF_CHECKM2_MIN_MEMORY_GB=18
 
+# RAM (GB) that "gtdbtk ani_rep" needs (the ANI classification, with or without the tree). A job with 18 GB was killed by
+# PBS at 22 GB. There is no low-memory mode, so with less RAM the step is an error, not a warning.
+# shellcheck disable=SC2034
+PF_GTDBTK_ANI_MIN_MEMORY_GB=23
+
 # Prints an amount of RAM in GB, rounded down: "20gb", "20g" or "20" -> 20; "24000mb" -> 23. Returns 1 (prints
 # nothing) if the format is invalid.
 # Usage: pf_memory_gb <ram>

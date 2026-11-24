@@ -690,7 +690,7 @@
       "kind": "option",
       "takes_value": true,
       "argument": "<ram>",
-      "description": "RAM of the job: 20gb, 20000mb or only the number in GB (default: 20gb; at least 4gb, and 8gb with download-wf)"
+      "description": "RAM of the job: 20gb, 20000mb or only the number in GB (default: 20gb, and"
     },
     {
       "name": "--cpus",

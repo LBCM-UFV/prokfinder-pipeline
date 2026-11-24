@@ -41,6 +41,11 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
   overwrote one another).
 
 ### Changed
+- `run-on-cluster` with `download-wf` needs at least 23 GB of RAM (`PF_GTDBTK_ANI_MIN_MEMORY_GB`): the GTDB-Tk ANI
+  classification (`gtdbtk ani_rep`) used 22 GB (a job with 18 GB was killed by PBS) and has no low-memory mode. Without
+  `--mem`, the job of a run with `download-wf` asks for 23gb (instead of 20gb); a smaller `--mem` is an error that says
+  so, and `download-wf` stops before `ani_rep` when `--memory` is below 23 GB and a genome needs it. The queue
+  `roteamento` accepts at most 24024 MB per job, so `23gb` fits and `24gb` does not.
 - BacDive is linked to the genomes only by species (`NCBI_UPDATED_TAXID`); there is no link by strain TaxID and no
   `BACDIVE_LINK_LEVEL`; a genome above species rank is not linked. The BacDive columns of `search-genomes` are
   `BACDIVE_TAXID`, `BACDIVE_STRAINS` and the traits; the nominal traits are 20 class columns

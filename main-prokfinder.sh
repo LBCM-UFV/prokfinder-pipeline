@@ -241,8 +241,8 @@ EOF
   --queue <queue>         Submission queue (default: roteamento). qtime: tests and short runs (walltime of at
                           most 72:00:00); roteamento: common runs (at most 24024 MB of RAM per job); high_mem: runs
                           that need a lot of RAM (25 GB or more; e.g., --use-gtdbtk-tree)
-  --mem <ram>             RAM of the job: 20gb, 20000mb or only the number in GB (default: 20gb; at least 4gb,
-                          and 8gb with download-wf)
+  --mem <ram>             RAM of the job: 20gb, 20000mb or only the number in GB (default: 20gb, and
+                          ${PF_GTDBTK_ANI_MIN_MEMORY_GB}gb with download-wf; at least 4gb, and ${PF_GTDBTK_ANI_MIN_MEMORY_GB}gb with download-wf)
   --cpus <n>              CPUs of the job (default: 20; at least 4)
   --walltime <HH:MM:SS>   Maximum run time of the job (default: 2160:00:00; 72:00:00 with qtime)
   --test                  Submit only a short job that shows the version of every program

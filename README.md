@@ -530,7 +530,7 @@ outra máquina sem PBS não pode ser conferida: se ela não estiver mais rodando
 | Opção | Padrão | Descrição |
 |---|---|---|
 | `--queue <fila>` | `roteamento` | fila de submissão (ver abaixo) |
-| `--mem <ram>` | `20gb` | memória RAM (`20gb`, `24000mb` ou só o número em GB); **mínimo 4 GB, e 8 GB com `download-wf`**. O CheckM2 usou 17,3 GB com 166 genomas: de 8 a 18 GB ele roda com `--lowmem` (mais lento, com aviso). Na fila `roteamento`, os nós têm ~22,95 GB: pedir no máximo `22gb` |
+| `--mem <ram>` | `20gb` | memória RAM (`20gb`, `24000mb` ou só o número em GB); **mínimo 4 GB, e 23 GB com `download-wf`** (padrão 23 GB com `download-wf`): a classificação GTDB-Tk por ANI usou 22 GB e não tem modo de pouca memória. O CheckM2 usou 17,3 GB com 166 genomas e, com menos de 18 GB, roda com `--lowmem` (mais lento, com aviso). Na fila `roteamento`, o limite é 24024 MB por job (os nós têm 23,5 GiB; o `hinfo` mostra 22,95 por ler `kb` como 1000 bytes): `23gb` cabe, `24gb` não |
 | `--cpus <n>` | 20 | CPUs do job (**mínimo 4**) |
 
 O PBS mata o job que usa mais CPUs ou RAM do que pediu. Por isso os programas usam as CPUs (`-p`) e a RAM
