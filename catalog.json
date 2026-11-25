@@ -276,7 +276,18 @@
       "kind": "filter",
       "takes_value": true,
       "argument": "<type>",
-      "description": "isolate_genome or mag"
+      "description": "isolate_genome, mag or sag (single-cell genome); a genome that is both a mag and a sag is a sag"
+    },
+    {
+      "name": "--genome-origin",
+      "aliases": [
+        "--genome-origin"
+      ],
+      "section": "search-genomes",
+      "kind": "filter",
+      "takes_value": true,
+      "argument": "<origin>",
+      "description": "isolate, environmental or unclassified. environmental: a genome of an environmental sample (in general of an organism never cultivated), resolved as a mag or as a sag; unclassified: a sag that may come from a culture or from the environment (the NCBI notes do not say); isolate: the genome of an isolate"
     },
     {
       "name": "--gc",
@@ -1222,7 +1233,7 @@
     }
   ],
   "reference_database_formats": {
-    "NCBI": 5,
+    "NCBI": 6,
     "BACDIVE": 5,
     "GTDB": 4
   },

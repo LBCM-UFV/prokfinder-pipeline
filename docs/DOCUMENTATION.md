@@ -255,7 +255,8 @@ main-prokfinder.sh search-genomes <filtro> [AND|OR <filtro> ...] [opções]
 | `-N, --ncbi-taxon-file` | arquivo | Lista de nomes de táxons |
 | `-i, --isolation-source` | texto ou regex | Regex estendida POSIX, sem diferenciar maiúsculas, na fonte de isolamento |
 | `-I, --isolation-source-file` | arquivo | Lista de fontes de isolamento (sem cabeçalho) |
-| `-g, --genome-type` | `isolate_genome` \| `mag` | Derivado das notas da montagem ("derived from metagenome") *(fonte: `modules/download-reference-db-ncbi.sh:400`)* |
+| `-g, --genome-type` | `isolate_genome` \| `mag` \| `sag` (lista por vírgula) | Derivado das notas da montagem: "derived from single cell" → `sag`; senão "derived from metagenome" → `mag`; senão `isolate_genome` (a origem mais específica vence) *(fonte: `modules/download-reference-db-ncbi.sh`, derivação de `GENOME_TYPE`)* |
+| `--genome-origin` | `isolate` \| `environmental` \| `unclassified` (lista por vírgula) | `environmental`: nota "derived from metagenome" (um `mag`, ou um `sag` de amostra ambiental); `unclassified`: `sag` sem essa nota; `isolate`: sem nenhuma das duas |
 | `-G, --gc` | min:max | GC em % |
 | `--genome-size` | min:max | Tamanho em Mb |
 | `--assembly-level` | contig, scaffold, chromosome, complete | Nível da montagem no NCBI |
@@ -472,7 +473,7 @@ Campos pedidos ao `dataformat` e renomeados em MAIÚSCULAS com "_".
 `ASSEMBLY_BIOSAMPLE_COLLECTION_DATE`, `ASSEMBLY_STATS_TOTAL_SEQUENCE_LENGTH`, `ASSEMBLY_STATS_GC_PERCENT`,
 `ASSEMBLY_STATS_NUMBER_OF_CONTIGS`, `ASSEMBLY_STATS_CONTIG_N50`, `CHECKM_COMPLETENESS`, `CHECKM_CONTAMINATION`,
 `ASSEMBLY_NOTES`, `ASSEMBLY_PAIRED_ASSEMBLY_ACCESSION`, `ASSEMBLY_PAIRED_ASSEMBLY_REFSEQ_GENBANK_ARE_DIFFERENT`,
-`ASSEMBLY_BIOPROJECT_LINEAGE_ACCESSION`, `ASSEMBLY_BIOSAMPLE_BIOPROJECT_ACCESSION`, `GENOME_TYPE` e
+`ASSEMBLY_BIOPROJECT_LINEAGE_ACCESSION`, `ASSEMBLY_BIOSAMPLE_BIOPROJECT_ACCESSION`, `GENOME_TYPE`, `GENOME_ORIGIN` e
 `NCBI_REFSEQ_ASSEMBLY_ACCESSION` (tabela genbank) ou `NCBI_GENBANK_ASSEMBLY_ACCESSION` (tabela refseq).
 
 #### Tabelas de status dos TaxIDs
@@ -1030,46 +1031,41 @@ mexe no mesmo trecho. O perfil deve incluir:
 
 #### M9. Separar os genomas por origem: isolados, MAGs e SAGs
 
-*Tipo: pedido, evolução.* **Concordo com "média"**, com uma condição: ela muda valores da tabela de referência, então
-entra na mudança de formato junto com a B4 (ver "Ordem sugerida").
+*Tipo: pedido, evolução.* **Feita em 24/11/2026 (código e testes; a publicação do pacote do NCBI formato 6 está pendente, ver A1).**
+Muda valores da tabela de referência e acrescenta uma coluna, então subiu `PF_REFDB_FORMAT_NCBI` para 6, na mesma mudança de
+formato do GTDB formato 5.
 
-**O que o código faz hoje (conferido):**
+**Dois eixos, derivados da coluna `ASSEMBLY_NOTES` (`assminfo-notes`) em `modules/download-reference-db-ncbi.sh`:**
 
-- `GENOME_TYPE` já existe na tabela do NCBI, com os valores **`isolate_genome`** e **`mag`**, derivados da coluna
-  `ASSEMBLY_NOTES` (`assminfo-notes`): o texto "derived from metagenome" marca o MAG. *(fonte:
-  `modules/download-reference-db-ncbi.sh:398-416`)*
-- O filtro `-g/--genome-type` aceita só esses dois valores e dá erro com outro. *(fonte:
-  `modules/search-genomes-in-reference-db.sh:381-382`; `main-prokfinder.sh:134`)*
-- **A marca de SAG existe nos dados reais.** No banco local (tabelas GenBank de 24/11/2026), o texto
-  "derived from single cell" aparece em `ASSEMBLY_NOTES`, sempre junto com outras marcas, por exemplo
-  `derived from single cell,genus undefined`.
+| Coluna | Valores | Regra |
+|---|---|---|
+| `GENOME_TYPE` | `sag`, `mag`, `isolate_genome` | como o genoma foi obtido; **a origem mais específica vence**: "derived from single cell" → `sag`; senão "derived from metagenome" → `mag`; senão `isolate_genome` |
+| `GENOME_ORIGIN` | `environmental`, `unclassified`, `isolate` | de onde vem o organismo: "derived from metagenome" → `environmental` (um `mag`, ou um `sag` de amostra ambiental); "derived from single cell" sem a nota de metagenoma → `unclassified`; nenhuma das duas → `isolate` |
+
+Os filtros `-g/--genome-type` e `--genome-origin` aceitam vários valores separados por vírgula (`SELECTED_BY_<FLAG>` e a coluna
+`<FLAG>_MATCH`, como em `--assembly-level`).
+
+**Por que `sag` vence `mag`.** No banco local (GenBank, 24/11/2026), 12 genomas de Bacteria têm as duas notas e são SAGs de
+verdade: 10 *Prochlorococcus* do Pacífico, um TM7 isolado em chip microfluídico, um simbionte de protista de cupim e
+*Ca.* Thiomargarita nelsonii. O NCBI marca "derived from metagenome" porque a amostra é ambiental, e "derived from single
+cell" porque o genoma é de uma célula. A origem de um SAG é uma célula, o que liga o genoma a um indivíduo (um MAG pode misturar
+subpopulações; Kashtan et al. 2014); a qualidade (contaminação e quimeras de MDA) continua sendo medida pelo CheckM2.
 
 Contagens no banco local (GenBank), pelo mesmo critério de texto do código:
 
-| Domínio | Isolado | MAG | SAG | As duas marcas |
-|---|---|---|---|---|
-| Bacteria | 2 537 550 | 773 723 | 15 693 | **12** |
-| Archaea | 2 911 | 42 288 | 2 685 | 0 |
+| Domínio | `isolate` | `environmental` (MAG + 12 SAGs com as duas notas) | `unclassified` (SAG sem a nota de metagenoma) |
+|---|---|---|---|
+| Bacteria | 2 537 550 | 773 735 | 15 693 |
+| Archaea | 2 911 | 42 288 | 2 685 |
 
-**Consequências:**
+**Limites.** As notas do NCBI não distinguem um SAG de um isolado em cultura de um SAG de amostra ambiental sem a nota de
+metagenoma: esses ficam `unclassified` até a B4 trazer os atributos da BioSample (`sample_type`, `culture_collection`).
+Também não distinguem um SAG puro de um híbrido SAG + metagenoma (ambos são `sag`). `isolate` inclui genomas ambientais cujas
+notas não têm nenhuma das duas marcas.
 
-- O arquivo de pendências esperava **nenhum** genoma com as duas marcas. Há 12 em Bacteria. A regra precisa ser definida
-  **[decisão do mantenedor]**. Proposta: manter o valor mais restritivo para quem filtra por MAG (`mag`) e gravar o
-  aviso com a contagem no log do `setup`; ou criar um quarto valor. Registrar a escolha no `NULL-VALUES`/log.
-- Manter os valores em minúsculas, como hoje (`isolate_genome`, `mag`, `sag`), em vez dos `ISOLATE/MAG/SAG` sugeridos:
-  os usuários e os testes já usam os atuais, e a convenção de maiúsculas vale para os **nomes de colunas**, não para
-  os valores.
-- Não há coluna nova, mas os **valores de 18 mil genomas mudam**. Pela regra do `CLAUDE.md` (mudança da tabela de
-  referência), isso sobe `PF_REFDB_FORMAT_NCBI`, exige refazer o *fixture* e um pacote novo no Zenodo (A1/B4).
-
-Próximos passos:
-
-1. Estender a derivação (`download-reference-db-ncbi.sh:416`) com `derived from single cell` → `sag`, com a regra
-   acima para as duas marcas.
-2. O filtro `-g` e a mensagem de erro aceitam os três valores separados por vírgula (a lista já funciona para outros
-   filtros); atualizar a ajuda, o README e o catálogo.
-3. *Fixture*: acrescentar pelo menos um genoma `sag` (e um com as duas marcas) a `tests/data/make-fixture.sh`.
-4. CHANGELOG (Changed), README e catálogo.
+**Consequências:** os valores de `GENOME_TYPE` de cerca de 18 mil genomas mudam (15 705 passam a `sag`, 12 deles vindos de
+`mag`) e `GENOME_ORIGIN` é uma coluna nova (na posição seguinte a `GENOME_TYPE`; as colunas do par GCA/GCF vêm depois). Quem tem o
+banco no formato 5 reconstrói as tabelas dos relatórios já baixados com `setup` (nada é baixado de novo).
 
 #### M5. Segunda tabela de metadados, só com os genomas finais
 

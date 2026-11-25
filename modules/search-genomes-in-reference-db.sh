@@ -42,6 +42,12 @@
 #                       and Archaea only); then the same as TAXID. A name without TaxID is an invalid value
 #     TAXON_NAME_LIST   the same, from a list file (its first line is a header when it is not a taxon)
 #     ASSEMBLY_LEVEL    contig, scaffold, chromosome or complete (complete genome), as in the NCBI assembly level
+#     GENOME_TYPE       isolate_genome, mag or sag: how the genome was obtained (sag: single-cell genome; a genome that is
+#                       both a sag and a mag is a sag)
+#     GENOME_ORIGIN     isolate, environmental or unclassified: where the organism comes from. environmental: a genome of
+#                       an environmental sample, in general of an organism never cultivated, that may have been resolved as
+#                       a mag or as a sag; unclassified: a sag whose notes do not say if it comes from a culture or from the
+#                       environment; isolate: the genome of an isolate
 #     GTDB_TAXON        name of a taxon of the GTDB lineage, case-insensitive: with the rank prefix of GTDB
 #                       ("g__Thermus", "s__Thermus aquaticus"), only that rank; without it ("Thermus"), any rank.
 #                       A name that is not in the GTDB tables is an invalid value
@@ -49,7 +55,6 @@
 #     BACDIVE_CLASS     <trait>=<class>[,<class>...]: at least one of the classes was recorded for the species (its
 #                       column <trait>_<class> is greater than 0)
 #   KEY (single value)
-#     GENOME_TYPE       isolate_genome or mag
 #     GC                <min>:<max> GC content (%) of the assembly (either side may be empty)
 #     GENOME_SIZE       <min>:<max> total sequence length of the assembly, in Mb (either side may be empty)
 #     BACDIVE_RANGE     <column>=<min>:<max>: the value of the species (mean of its strains) is inside the range
@@ -284,7 +289,7 @@ register_filter() {
 }
 
 # Keys whose filter has a single value
-SINGLE_VALUE_KEYS=" GENOME_TYPE GC GENOME_SIZE BACDIVE_RANGE BACDIVE_CLASS "
+SINGLE_VALUE_KEYS=" GC GENOME_SIZE BACDIVE_RANGE BACDIVE_CLASS "
 
 LINE_NUMBER=0
 while IFS= read -r LINE || [[ -n "${LINE}" ]]; do
@@ -378,8 +383,15 @@ while IFS= read -r LINE || [[ -n "${LINE}" ]]; do
         TAXON_NAME|TAXON_NAME_LIST|GTDB_TAXON|GTDB_TAXON_LIST) ;;
         GENOME_TYPE)
             VALUE="${VALUE,,}"
-            if [[ "${VALUE}" != "isolate_genome" && "${VALUE}" != "mag" ]]; then
-                filter_error "${ID}" "${VALUE}" "invalid genome type (isolate_genome or mag)"
+            if [[ "${VALUE}" != "isolate_genome" && "${VALUE}" != "mag" && "${VALUE}" != "sag" ]]; then
+                filter_error "${ID}" "${VALUE}" "invalid genome type (isolate_genome, mag or sag)"
+                continue
+            fi
+            ;;
+        GENOME_ORIGIN)
+            VALUE="${VALUE,,}"
+            if [[ "${VALUE}" != "isolate" && "${VALUE}" != "environmental" && "${VALUE}" != "unclassified" ]]; then
+                filter_error "${ID}" "${VALUE}" "invalid genome origin (isolate, environmental or unclassified)"
                 continue
             fi
             ;;
@@ -848,7 +860,7 @@ bacdive_trait_name() {
 }
 
 # Columns written for each filter, in the order of the filters:
-#   flags with a single option  SELECTED_BY_<FLAG>-<OPTION>    e.g. SELECTED_BY_GENOME_TYPE-ISOLATE-GENOME
+#   flags with a single option  SELECTED_BY_<FLAG>-<OPTION>    e.g. SELECTED_BY_GC-40:65
 #   numeric flags               SELECTED_BY_<FLAG>-<RANGE>     e.g. SELECTED_BY_OPT_TEMP-45:80
 #   flags with several values   SELECTED_BY_<FLAG> + a column with the values that matched (separated by ";")
 # A name used twice (the same option given twice) gets a number (_2, _3...).
@@ -874,9 +886,8 @@ for (( I = 0; I < ${#F_IDS[@]}; I++ )); do
         ASSEMBLY_LEVEL)   NAME="ASSEMBLY_LEVEL";   MATCH="ASSEMBLY_LEVEL_MATCH";   LABEL="assembly level" ;;
         GTDB_TAXON)       NAME="GTDB_TAXON";       MATCH="GTDB_TAXON_MATCH";       LABEL="GTDB taxon"; GTDB_FILTERS+=("${IDX}") ;;
         GTDB_TAXON_LIST)  NAME="GTDB_TAXON_LIST";  MATCH="GTDB_TAXON_LIST_MATCH";  LABEL="GTDB taxon list"; GTDB_FILTERS+=("${IDX}") ;;
-        GENOME_TYPE)
-            ARG1="${VALUES}"
-            NAME="GENOME_TYPE-$(printf '%s' "${VALUES^^}" | tr '_' '-')"; LABEL="genome type" ;;
+        GENOME_TYPE)      NAME="GENOME_TYPE";      MATCH="GENOME_TYPE_MATCH";      LABEL="genome type" ;;
+        GENOME_ORIGIN)    NAME="GENOME_ORIGIN";    MATCH="GENOME_ORIGIN_MATCH";    LABEL="genome origin" ;;
         GC)
             ARG1="${VALUES%%:*}"; ARG2="${VALUES#*:}"
             NAME="GC-${VALUES}"; LABEL="GC (%)" ;;
@@ -901,7 +912,7 @@ for (( I = 0; I < ${#F_IDS[@]}; I++ )); do
     fi
     USED_NAME["${NAME}"]=1
     case "${KEY}" in
-        GENOME_TYPE|GC|GENOME_SIZE|BACDIVE_RANGE|BACDIVE_CLASS) LABEL="${LABEL} ${VALUES#*=}" ;;
+        GC|GENOME_SIZE|BACDIVE_RANGE|BACDIVE_CLASS) LABEL="${LABEL} ${VALUES#*=}" ;;
         *)
             SHOWN="$(printf '%s\n' "${VALUES}" | awk 'NR <= 5 { printf "%s%s", (NR > 1 ? "," : ""), $0 } END { if (NR > 5) printf ",... (%d values)", NR }')"
             LABEL="${LABEL} (${SHOWN})"
@@ -909,7 +920,7 @@ for (( I = 0; I < ${#F_IDS[@]}; I++ )); do
     esac
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${IDX}" "${KEY}" "${ARG1}" "${ARG2}" "${NAME}" "${MATCH}" "${LABEL}" >> "${FILTERS_SPEC}"
     case "${KEY}" in
-        ACCESSION|TAXID|ISOLATION_SOURCE|ASSEMBLY_LEVEL|GTDB_TAXON|GTDB_TAXON_LIST)
+        ACCESSION|TAXID|ISOLATION_SOURCE|ASSEMBLY_LEVEL|GENOME_TYPE|GENOME_ORIGIN|GTDB_TAXON|GTDB_TAXON_LIST)
             printf '%s\n' "${VALUES}" | awk -v i="${IDX}" -v OFS='\t' 'NF { print i, $0 }' >> "${FILTER_VALUES}" ;;
     esac
 done
@@ -1064,6 +1075,7 @@ C_ISO="$(require_column "${NCBI_HEADER_FILE}" ASSEMBLY_BIOSAMPLE_ISOLATION_SOURC
 C_LEVEL="$(require_column "${NCBI_HEADER_FILE}" ASSEMBLY_LEVEL)"
 C_SIZE="$(require_column "${NCBI_HEADER_FILE}" ASSEMBLY_STATS_TOTAL_SEQUENCE_LENGTH)"
 C_GTYPE="$(require_column "${NCBI_HEADER_FILE}" GENOME_TYPE)"
+C_GORIGIN="$(require_column "${NCBI_HEADER_FILE}" GENOME_ORIGIN)"
 C_GC="$(require_column "${NCBI_HEADER_FILE}" ASSEMBLY_STATS_GC_PERCENT)"
 
 # The NCBI TaxID of each assembly is the normalized one (<source>-taxid-status.tsv: current TaxID, species). A TaxID
@@ -1084,7 +1096,7 @@ fi
 
 awk -F'\t' -v OFS='\t' -v missing="${ACC_NOT_FOUND}" -v below_file="${TAXID_BELOW_SPECIES}" \
     -v c_acc="${C_ACC}" -v c_iso="${C_ISO}" -v c_level="${C_LEVEL}" -v c_size="${C_SIZE}" \
-    -v c_gtype="${C_GTYPE}" -v c_gc="${C_GC}" -v status_list="${NCBI_STATUS_LIST}" -v nodes_file="${NCBI_NODES}" \
+    -v c_gtype="${C_GTYPE}" -v c_gorigin="${C_GORIGIN}" -v c_gc="${C_GC}" -v status_list="${NCBI_STATUS_LIST}" -v nodes_file="${NCBI_NODES}" \
     -v spec="${FILTERS_SPEC}" -v values="${FILTER_VALUES}" -v bd_file="${BD_LINKS_FILE}" \
     -v bd_species_file="${BD_SPECIES_FILE}" -v c_bd_taxid="${BD_TAXID_COL}" \
     -v gtdb_file="${GTDB_KEYS_FILE}" -v tname_file="${TAXON_NAME_FILE}" \
@@ -1125,6 +1137,7 @@ BEGIN {
         else if (key[i] == "ISOLATION_SOURCE") { nv[i]++; txt[i, nv[i]] = tolower(v); orig[i, nv[i]] = v }
         else if (key[i] == "TAXID")            set[i, v] = v
         else if (key[i] == "ASSEMBLY_LEVEL")   set[i, tolower(v)] = v
+        else if (key[i] == "GENOME_TYPE" || key[i] == "GENOME_ORIGIN") set[i, tolower(v)] = v
     }
     close(values)
     if (tname_file != "") { while ((getline line < tname_file) > 0) { split(line, f, "\t"); set[f[1], f[2]] = (((f[1], f[2]) in set) ? set[f[1], f[2]] ";" : "") f[3] } close(tname_file) }
@@ -1230,7 +1243,11 @@ FNR == 1 {
             m = (((i, key_gtdb) in gtdb) ? gtdb[i, key_gtdb] : "")
             p = (m != "")
         } else if (k == "GENOME_TYPE") {
-            p = (tolower($c_gtype) == a1[i])
+            if ((i, tolower($c_gtype)) in set) m = set[i, tolower($c_gtype)]
+            p = (m != "")
+        } else if (k == "GENOME_ORIGIN") {
+            if ((i, tolower($c_gorigin)) in set) m = set[i, tolower($c_gorigin)]
+            p = (m != "")
         } else if (k == "GC") {
             p = any_in_range($c_gc, a1[i], a2[i])
         } else if (k == "GENOME_SIZE") {

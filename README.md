@@ -271,7 +271,8 @@ ou Archaea é um filtro inválido.
 | `-i` / `-I` | NCBI | texto **ou expressão regular** (ERE do POSIX, sem diferenciar maiúsculas) procurado na fonte de isolamento (ex.: `"hot spring","hydrothermal vent"`, `"hot ?springs?"`, `"^soil$"`). Um texto simples também funciona; para procurar literalmente `( ) [ ] . * + ? \| ^ $`, use `\` antes (ex.: `"soil \(forest\)"`). Uma expressão inválida dá erro antes da busca |
 | `-t, --taxid` / `-f, --taxid-file` | NCBI | TaxID do NCBI de qualquer rank: seleciona os genomas cujo TaxID atual (normalizado, ver `setup`) é esse TaxID ou um descendente dele (ex.: `1239` seleciona todos os genomas de Bacillota) |
 | `--ncbi-taxon` / `-N, --ncbi-taxon-file` | NCBI | nome de um táxon do NCBI de qualquer rank (ex.: `Thermus`, `Thermus aquaticus`), convertido em TaxID com `taxonkit name2taxid` (só Bacteria e Archaea; homônimos mantêm todos os TaxIDs). Nome sem TaxID é um valor inválido |
-| `-g` | NCBI | `isolate_genome` ou `mag` |
+| `-g, --genome-type` | NCBI | `isolate_genome`, `mag` ou `sag` (genoma de célula única; um genoma com as notas de MAG e de SAG é `sag`). Vários valores separados por vírgula |
+| `--genome-origin` | NCBI | `isolate`, `environmental` ou `unclassified`. `environmental`: genoma de amostra ambiental (em geral de organismo nunca cultivado), resolvido como `mag` ou como `sag`; `unclassified`: `sag` que pode vir de cultura ou do ambiente (as notas do NCBI não dizem); `isolate`: genoma de isolado. Vários valores separados por vírgula |
 | `-G` | NCBI | faixa de GC (%) da montagem (`min:max`) |
 | `--genome-size` | NCBI | tamanho do genoma em Mb (`min:max`, um dos lados pode ficar vazio; ex.: `1:4`) |
 | `--assembly-level` | NCBI | estado da montagem: `contig`, `scaffold`, `chromosome` ou `complete` (Complete Genome); vários valores separados por vírgula |
@@ -323,7 +324,7 @@ Atenção: no BacDive a maioria das cepas registra só temperaturas de **cultivo
 
 | Tipo de flag | Coluna | Exemplo |
 |---|---|---|
-| opção única | `SELECTED_BY_<FLAG>-<OPÇÃO>` | `SELECTED_BY_GENOME_TYPE-ISOLATE-GENOME` |
+| opção única | `SELECTED_BY_<FLAG>-<OPÇÃO>` | `SELECTED_BY_GC-40:65` |
 | numérica | `SELECTED_BY_<FLAG>-<FAIXA>` | `SELECTED_BY_OPT_TEMP-45:80`, `SELECTED_BY_GC-40:65` |
 | vários valores | `SELECTED_BY_<FLAG>` + coluna com os valores que deram match (separados por `;`) | `SELECTED_BY_ISOLATION_SOURCE` + `ISOLATION_SOURCE_KEYWORD_MATCH` |
 

@@ -263,6 +263,18 @@ assert_cli_error() {
     refute_output_contains "country"
 }
 
+@test "-h of search-genomes: --genome-type has sag and --genome-origin explains environmental, unclassified and isolate" {
+    run bash "${PF_MAIN}" search-genomes -h
+    assert_success
+    assert_output_contains "isolate_genome, mag or sag"
+    assert_output_contains "--genome-origin <origin>"
+    assert_output_contains "environmental sample"
+    assert_output_contains "resolved as"
+    assert_output_contains "unclassified"
+    run bash "${PF_MAIN}" search-genomes --genome-origin
+    assert_cli_error "Option --genome-origin requires a value."
+}
+
 @test "-h of download-wf: --export-all-hq in the Export box" {
     run bash "${PF_MAIN}" download-wf -h
     assert_success

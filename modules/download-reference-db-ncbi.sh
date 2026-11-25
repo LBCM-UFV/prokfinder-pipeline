@@ -397,7 +397,13 @@ for DOMAIN in "${PF_DOMAINS[@]}"; do
     fi
 
     # 3-4. JSONL -> TSV, one row per accession, formatted header and NULL in empty/invalid cells.
-    #      GENOME_TYPE is derived from the assembly notes (MAGs are "derived from metagenome").
+    #      GENOME_TYPE and GENOME_ORIGIN are derived from the assembly notes:
+    #        GENOME_TYPE    how the genome was obtained; the most specific origin wins: sag ("derived from single cell") >
+    #                       mag ("derived from metagenome") > isolate_genome. A genome with both notes is a sag (a single
+    #                       cell of an environmental sample; NCBI also marks the sample as metagenome-derived)
+    #        GENOME_ORIGIN  where the organism comes from: environmental ("derived from metagenome": a mag, or a sag of an
+    #                       environmental sample), unclassified (a sag without the metagenome note: it may come from a
+    #                       culture or from the environment, the notes do not say) or isolate (no note)
     log "message" "[${DOMAIN}] Converting the assembly reports into a curated TSV..."
     CURATED_TMP="${METADATA_DIR}/metadata_curated.tmp"
 
@@ -410,10 +416,17 @@ for DOMAIN in "${PF_DOMAINS[@]}"; do
         | awk -F'\t' -v OFS='\t' '
             NR == 1 {
                 for (i = 1; i <= NF; i++) if ($i == "ASSEMBLY_NOTES") c = i
-                print $0, "GENOME_TYPE"
+                print $0, "GENOME_TYPE", "GENOME_ORIGIN"
                 next
             }
-            { print $0, ((c && index(tolower($c), "derived from metagenome") > 0) ? "mag" : "isolate_genome") }
+            {
+                notes = (c ? tolower($c) : "")
+                single_cell = (index(notes, "derived from single cell") > 0)
+                metagenome = (index(notes, "derived from metagenome") > 0)
+                type = (single_cell ? "sag" : (metagenome ? "mag" : "isolate_genome"))
+                origin = (metagenome ? "environmental" : (single_cell ? "unclassified" : "isolate"))
+                print $0, type, origin
+            }
         ' > "${CURATED_TMP}"
 
     # 5. Split into GenBank (GCA_) and RefSeq (GCF_), adding the accession of the paired assembly of the other

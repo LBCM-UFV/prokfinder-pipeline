@@ -9,6 +9,10 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
 ## [Unreleased]
 
 ### Added
+- `GENOME_ORIGIN` in the NCBI tables (`isolate`, `environmental`, `unclassified`) and the filter `--genome-origin` (several values
+  separated by commas). `environmental` is a genome of an environmental sample, in general of an organism never cultivated, that was
+  resolved as a mag or as a sag (the assembly notes say "derived from metagenome"); `unclassified` is a sag whose notes do not say
+  whether it comes from a culture or from the environment; `isolate` has neither note (NCBI format 5 -> 6).
 - `setup --from-zenodo` (only installs or updates the Zenodo databases) and `setup --update-taxdump-file` (only
   downloads the current NCBI taxdump and normalizes the NCBI TaxIDs again). The three options of `setup` are
   alternatives.
@@ -41,6 +45,11 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
   overwrote one another).
 
 ### Changed
+- `GENOME_TYPE` has a third value, `sag` (single-cell genome, from "derived from single cell"), and the most specific origin wins
+  (sag > mag > isolate_genome): the 12 bacterial genomes with both notes, which were `mag`, are now `sag`. `-g/--genome-type`
+  accepts several values separated by commas and the value `sag`; `SELECTED_BY_GENOME_TYPE` is now one column with the values that
+  matched (`GENOME_TYPE_MATCH`) instead of one column per value (NCBI format 5 -> 6: `setup` rebuilds the tables from the files
+  already downloaded).
 - `run-on-cluster` with `download-wf` needs at least 23 GB of RAM (`PF_GTDBTK_ANI_MIN_MEMORY_GB`): the GTDB-Tk ANI
   classification (`gtdbtk ani_rep`) used 22 GB (a job with 18 GB was killed by PBS) and has no low-memory mode. Without
   `--mem`, the job of a run with `download-wf` asks for 23gb (instead of 20gb); a smaller `--mem` is an error that says

@@ -131,7 +131,12 @@ EOF
   -i, --isolation-source <text>        Text or regular expression (extended regex, case-insensitive) found in the
                                        isolation source (e.g., "hot spring", "hot ?springs?", "^soil$")
   -I, --isolation-source-file <file>   List of isolation sources (texts or regular expressions)
-  -g, --genome-type <type>             isolate_genome or mag
+  -g, --genome-type <type>             isolate_genome, mag or sag (single-cell genome); a genome that is both a mag and
+                                       a sag is a sag
+  --genome-origin <origin>             isolate, environmental or unclassified. environmental: a genome of an
+                                       environmental sample (in general of an organism never cultivated), resolved as
+                                       a mag or as a sag; unclassified: a sag that may come from a culture or from the
+                                       environment (the NCBI notes do not say); isolate: the genome of an isolate
   -G, --gc <min:max>                   GC content in % (e.g., 40:65)
   --genome-size <min:max>              Genome size in Mb (e.g., 1:4)
   --assembly-level <level>             contig, scaffold, chromosome or complete (complete genome)
@@ -289,7 +294,7 @@ SETUP_VALUES=" "
 SEARCH_FLAGS=" --force-selection --force-search "
 SEARCH_VALUES=" -s --assembly-source "
 SEARCH_FILTERS=" --gtdb-taxon --gtdb-taxon-file -a --accession -A --accession-file -t --taxid -f --taxid-file --ncbi-taxon -N --ncbi-taxon-file
- -i --isolation-source -I --isolation-source-file -g --genome-type -G --gc --genome-size --assembly-level
+ -i --isolation-source -I --isolation-source-file -g --genome-type --genome-origin -G --gc --genome-size --assembly-level
  -T --temp-opt -P --ph-opt -S --salt-opt --temp-growth --ph-growth --salt-growth -O --cell-shape -M --oxygen
  --gram-stain --motility --spore-formation --energy-source --electron-donor --carbon-source "
 SEARCH_FILTERS="${SEARCH_FILTERS//$'\n'/ }"
@@ -546,7 +551,8 @@ while [[ $# -gt 0 ]]; do
         -f|--taxid-file)              start_filter "${ARG}"; add_values_file TAXID "${VAL}" ;;
         --ncbi-taxon)                 start_filter "${ARG}"; add_values_csv TAXON_NAME "${VAL}" ;;
         -N|--ncbi-taxon-file)         start_filter "${ARG}"; add_values_file TAXON_NAME_LIST "${VAL}" ;;
-        -g|--genome-type)             start_filter "${ARG}"; add_value GENOME_TYPE "${VAL}" ;;
+        -g|--genome-type)             start_filter "${ARG}"; add_values_csv GENOME_TYPE "${VAL}" ;;
+        --genome-origin)              start_filter "${ARG}"; add_values_csv GENOME_ORIGIN "${VAL}" ;;
         -G|--gc)                      start_filter "${ARG}"; add_value GC "${VAL}" ;;
         --genome-size)                start_filter "${ARG}"; add_value GENOME_SIZE "${VAL}" ;;
         --assembly-level)             start_filter "${ARG}"; add_values_csv ASSEMBLY_LEVEL "${VAL}" ;;
