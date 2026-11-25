@@ -76,7 +76,7 @@ Princípios de projeto que aparecem em todo o código: *(fonte: `CLAUDE.md` · C
   colunas.
 - **Re-execução sem refazer trabalho:** resultados por genoma ficam em caches indexados por acesso e data de
   modificação do arquivo.
-- **GenBank (GCA_) e RefSeq (GCF_) nunca se misturam:** são tratados como genomas diferentes.
+- **GenBank (GCA_) e RefSeq (GCF_) nunca se misturam:** são tratados como genomas diferentes. Um acesso pedido do outro banco é trocado pelo seu par exato nas tabelas de referência (ou fica de fora, com aviso).
 
 ---
 
@@ -247,7 +247,7 @@ main-prokfinder.sh search-genomes <filtro> [AND|OR <filtro> ...] [opções]
 
 | Flag | Valor | Descrição |
 |---|---|---|
-| `-a, --accession` | acesso com versão | Comparado inteiro: GCA_ só na tabela genbank, GCF_ só com `-s refseq`; os outros ficam de fora com aviso |
+| `-a, --accession` | acesso com versão | Um acesso do outro banco é trocado pelo seu par (GCF_ → GCA_ com `-s genbank`; GCA_ → GCF_ com `-s refseq`), pela versão exata; sem par, com par diferente ou fora da tabela, o acesso fica de fora, com aviso e uma linha em `accessions-not-selected.tsv` (`NO_PAIR`, `PAIR_DIFFERENT`, `NOT_IN_TABLE`) |
 | `-A, --accession-file` | arquivo | Lista de acessos |
 | `-t, --taxid` | TaxID | Qualquer rank; casa o TaxID atual da montagem ou qualquer ancestral (`nodes.dmp`). Abaixo de espécie é trocado pela espécie, com aviso |
 | `-f, --taxid-file` | arquivo | Lista de TaxIDs |

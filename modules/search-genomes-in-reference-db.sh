@@ -31,8 +31,11 @@
 #                                                        Both ways, they are listed in the file of --errors-file
 #
 #   KEY (values of the same filter combined with OR)
-#     ACCESSION         GCA_/GCF_ accession with version, matched whole: GCA_ only in the GenBank table, GCF_ only
-#                       in the RefSeq table (an accession of the other table is not selected, with a warning)
+#     ACCESSION         GCA_/GCF_ accession with version, matched whole. GenBank (GCA_) and RefSeq (GCF_) are different
+#                       genomes: an accession of the other database is mapped to its pair (the exact accession written in
+#                       the reference tables: with -s genbank a GCF_ becomes the GCA_ it is paired with, with -s refseq a
+#                       GCA_ becomes its GCF_). One without a pair in the other database, or whose pair NCBI says is
+#                       different, or not in the table, is not selected, with a warning and a line in --not-selected-file
 #     ISOLATION_SOURCE  extended regular expression (POSIX ERE; a plain text is one too) found in the isolation
 #                       source (case-insensitive)
 #     TAXID             NCBI TaxID of any rank: the assemblies whose current TaxID (<source>-taxid-status.tsv) is that
@@ -87,6 +90,9 @@ Usage: $(basename "$0") -q <query_file> [-r <reference_db_dir> -o <output_tsv>] 
   --taxdump-dir <dir>   NCBI taxdump used to check the taxon names with --validate-only (when it is not given
                         or has no names.dmp, the names are checked during the search)
   --errors-file <file>  TSV file where the invalid values and filters are listed (removed when there is none)
+  --not-selected-file <file>
+                        TSV file where the requested accessions that were not selected (no pair in the other database,
+                        pair different, or not in the table) are listed with the reason (removed when there is none)
   -h                    Show this help message
 EOF
     exit "${1:-1}"
@@ -98,6 +104,7 @@ OUTPUT_TSV=""
 GTDB_CHECK_DIR=""
 TAXDUMP_DIR=""
 ERRORS_FILE=""
+NOT_SELECTED_FILE=""
 VALIDATE_ONLY=0
 
 while [[ $# -gt 0 ]]; do
@@ -109,6 +116,7 @@ while [[ $# -gt 0 ]]; do
         --gtdb-dir) GTDB_CHECK_DIR="${2%/}"; shift 2 ;;
         --taxdump-dir) TAXDUMP_DIR="${2%/}"; shift 2 ;;
         --errors-file) ERRORS_FILE="$2"; shift 2 ;;
+        --not-selected-file) NOT_SELECTED_FILE="$2"; shift 2 ;;
         -h|--help) usage 0 ;;
         *) log "error" "Invalid option: $1"; usage ;;
     esac
@@ -1078,6 +1086,68 @@ C_GTYPE="$(require_column "${NCBI_HEADER_FILE}" GENOME_TYPE)"
 C_GORIGIN="$(require_column "${NCBI_HEADER_FILE}" GENOME_ORIGIN)"
 C_GC="$(require_column "${NCBI_HEADER_FILE}" ASSEMBLY_STATS_GC_PERCENT)"
 
+# GenBank (GCA_) and RefSeq (GCF_) accessions: the accession filters ask for genomes of the searched table. An accession of the
+# other database is replaced by the one it is paired with in the reference tables (NCBI_GENBANK_ASSEMBLY_ACCESSION in the RefSeq
+# table, NCBI_REFSEQ_ASSEMBLY_ACCESSION in the GenBank table: NULL when there is no pair or when NCBI says the two are different).
+# ACC_MAP: <requested> <TAB> <accession searched> <TAB> <reason>; the accession searched is empty when there is no pair.
+ACC_MAP="${WORK_DIR}/accession-map.tsv"
+: > "${ACC_MAP}"
+WITH_ACCESSION_FILTER=0
+if awk -F'\t' '$2 == "ACCESSION" { found = 1 } END { exit !found }' "${FILTERS_SPEC}"; then
+    WITH_ACCESSION_FILTER=1
+    PAIR_TABLES=()
+    for DOMAIN in "${PF_DOMAINS[@]}"; do
+        for SOURCE in genbank refseq; do
+            TABLE="$(pf_ncbi_metadata_table "${NCBI_DIR}" "${DOMAIN}" "${SOURCE}")"
+            [[ -f "${TABLE}" ]] && PAIR_TABLES+=("${TABLE}")
+        done
+    done
+    awk -F'\t' -v OFS='\t' -v spec="${FILTERS_SPEC}" -v values="${FILTER_VALUES}" -v source="${Q_ASSEMBLY_SOURCE}" \
+        -v map_out="${ACC_MAP}" -v values_out="${FILTER_VALUES}.new" '
+    BEGIN {
+        while ((getline line < spec) > 0) { split(line, f, "\t"); if (f[2] == "ACCESSION") is_acc[f[1]] = 1 }
+        close(spec)
+        while ((getline line < values) > 0) {
+            split(line, f, "\t")
+            if (f[1] in is_acc) { asked[f[2]] = 1; order[++n] = f[1] OFS f[2] } else other[++m] = line
+        }
+        close(values)
+    }
+    FNR == 1 {
+        c_acc = c_pair = c_diff = 0
+        for (i = 1; i <= NF; i++) {
+            if ($i == "ASSEMBLY_ACCESSION") c_acc = i
+            else if ($i == "NCBI_REFSEQ_ASSEMBLY_ACCESSION" || $i == "NCBI_GENBANK_ASSEMBLY_ACCESSION") c_pair = i
+            else if ($i == "ASSEMBLY_PAIRED_ASSEMBLY_REFSEQ_GENBANK_ARE_DIFFERENT") c_diff = i
+        }
+        if (!c_acc || !c_pair || !c_diff) {
+            print "ERROR: " FILENAME " has no ASSEMBLY_ACCESSION, pair or ARE_DIFFERENT column: run main-prokfinder.sh setup" > "/dev/stderr"
+            exit 1
+        }
+        next
+    }
+    ($c_acc in asked) { have[$c_acc] = 1; pair[$c_acc] = $c_pair; differ[$c_acc] = tolower($c_diff) }
+    END {
+        for (a in asked) {
+            own = (substr(a, 1, 3) == "GCF" ? "refseq" : "genbank")
+            target = ""; reason = ""
+            if (own == source) target = a
+            else if (!(a in have)) reason = "NOT_IN_TABLE"
+            else if (pair[a] == "" || pair[a] == "NULL") reason = (differ[a] == "true" ? "PAIR_DIFFERENT" : "NO_PAIR")
+            else target = pair[a]
+            print a, target, reason > map_out
+            mapped[a] = target
+        }
+        for (k = 1; k <= n; k++) {
+            split(order[k], f, OFS)
+            if (mapped[f[2]] != "") print f[1], mapped[f[2]] > values_out
+        }
+        for (k = 1; k <= m; k++) print other[k] > values_out
+        close(values_out)
+    }' "${PAIR_TABLES[@]}"
+    mv "${FILTER_VALUES}.new" "${FILTER_VALUES}"
+fi
+
 # The NCBI TaxID of each assembly is the normalized one (<source>-taxid-status.tsv: current TaxID, species). A TaxID
 # filter matches an assembly when the requested TaxID is its TaxID or one of its ancestors in the NCBI taxonomy
 # (nodes.dmp), whatever the rank. Assemblies without a current TaxID (UNRESOLVED) are found by no TaxID filter.
@@ -1098,6 +1168,7 @@ awk -F'\t' -v OFS='\t' -v missing="${ACC_NOT_FOUND}" -v below_file="${TAXID_BELO
     -v c_acc="${C_ACC}" -v c_iso="${C_ISO}" -v c_level="${C_LEVEL}" -v c_size="${C_SIZE}" \
     -v c_gtype="${C_GTYPE}" -v c_gorigin="${C_GORIGIN}" -v c_gc="${C_GC}" -v status_list="${NCBI_STATUS_LIST}" -v nodes_file="${NCBI_NODES}" \
     -v spec="${FILTERS_SPEC}" -v values="${FILTER_VALUES}" -v bd_file="${BD_LINKS_FILE}" \
+    -v acc_map="${ACC_MAP}" -v with_requested="${WITH_ACCESSION_FILTER}" -v add_genbank="$([[ "${Q_ASSEMBLY_SOURCE}" == "genbank" ]] && echo 1 || echo 0)" \
     -v bd_species_file="${BD_SPECIES_FILE}" -v c_bd_taxid="${BD_TAXID_COL}" \
     -v gtdb_file="${GTDB_KEYS_FILE}" -v tname_file="${TAXON_NAME_FILE}" \
     -v rpn="${RPN[*]}" -v stats="${WORK_DIR}/selection.stats" "${AWK_LIB}"'
@@ -1140,6 +1211,14 @@ BEGIN {
         else if (key[i] == "GENOME_TYPE" || key[i] == "GENOME_ORIGIN") set[i, tolower(v)] = v
     }
     close(values)
+    # accessions asked that were replaced by their pair: the requested ones are shown in REQUESTED_ACCESSION
+    if (with_requested) {
+        while ((getline line < acc_map) > 0) {
+            split(line, f, "\t")
+            if (f[2] != "" && f[2] != f[1]) requested_as[f[2]] = ((f[2] in requested_as) ? requested_as[f[2]] ";" : "") f[1]
+        }
+        close(acc_map)
+    }
     if (tname_file != "") { while ((getline line < tname_file) > 0) { split(line, f, "\t"); set[f[1], f[2]] = (((f[1], f[2]) in set) ? set[f[1], f[2]] ";" : "") f[3] } close(tname_file) }
     if (gtdb_file != "")  { while ((getline line < gtdb_file) > 0)  { split(line, f, "\t"); gtdb[f[2], f[1]] = f[3] } close(gtdb_file) }
     # BacDive: column of each BacDive filter in the links file (2 = first filter; 1 = the TaxID of the species)
@@ -1202,6 +1281,8 @@ FNR == 1 {
     if (NR == 1) {
         # each SELECTED_BY column is followed by its column of matched values (filters with several values)
         out = $0 OFS "NCBI_TAXID_STATUS" OFS "NCBI_UPDATED_TAXID" OFS "NCBI_UPDATED_RANK" OFS "NCBI_UPDATED_ORGANISM_NAME" OFS "NCBI_SPECIES_IN_BACDIVE"
+        if (add_genbank) out = out OFS "NCBI_GENBANK_ASSEMBLY_ACCESSION"
+        if (with_requested) out = out OFS "REQUESTED_ACCESSION"
         for (i = 1; i <= n; i++) out = out OFS sel[i] (mname[i] != "" ? OFS mname[i] : "")
         print out
     }
@@ -1275,6 +1356,8 @@ FNR == 1 {
 
     out = $0 OFS ($c_acc in tstatus ? tstatus[$c_acc] : "NULL") OFS (upd_taxid == "" ? "NULL" : upd_taxid) OFS (upd_rank == "" ? "NULL" : upd_rank) \
         OFS (($c_acc in tname) && tname[$c_acc] != "" ? tname[$c_acc] : "NULL") OFS in_bacdive
+    if (add_genbank) out = out OFS $c_acc
+    if (with_requested) out = out OFS (($c_acc in requested_as) ? requested_as[$c_acc] : "NULL")
     for (i = 1; i <= n; i++) out = out OFS (pass[i] ? "TRUE" : "FALSE") (mname[i] != "" ? OFS (mval[i] == "" ? "NULL" : mval[i]) : "")
     print out
 }
@@ -1294,11 +1377,27 @@ while IFS=$'\t' read -r ASKED SPECIES_ASKED; do
     log "warning" "NCBI TaxID ${ASKED} is below the species rank: the search uses its species, TaxID ${SPECIES_ASKED}."
 done < <(sort -n "${TAXID_BELOW_SPECIES}")
 
-# Accessions of the accession filters that are not in the searched table (e.g., GCF_ with the GenBank table)
-if [[ -s "${ACC_NOT_FOUND}" ]]; then
-    sort -o "${ACC_NOT_FOUND}" "${ACC_NOT_FOUND}"
-    N_NOT_FOUND="$(count_lines "${ACC_NOT_FOUND}")"
-    log "warning" "${N_NOT_FOUND} accession(s) not found in the NCBI ${Q_ASSEMBLY_SOURCE} table, so not selected: $(awk 'NR <= 10' "${ACC_NOT_FOUND}" | paste -sd ' ')$( (( N_NOT_FOUND > 10 )) && echo ' ...'). GCA_ accessions are in the genbank table and GCF_ in the refseq table (-s/--assembly-source)."
+# Accessions of the accession filters that were not selected: no pair in the other database (NO_PAIR), a pair that NCBI says is
+# different (PAIR_DIFFERENT), or an accession (or its pair) that is not in the searched table (NOT_IN_TABLE)
+NOT_SELECTED="${WORK_DIR}/accessions-not-selected.tsv"
+: > "${NOT_SELECTED}"
+if [[ "${WITH_ACCESSION_FILTER}" -eq 1 ]]; then
+    awk -F'\t' -v OFS='\t' -v source="${Q_ASSEMBLY_SOURCE}" -v missing="${ACC_NOT_FOUND}" '
+        BEGIN { while ((getline line < missing) > 0) not_in_table[line] = 1 }
+        { if ($3 != "") print $1, source, $3; else if ($2 in not_in_table) print $1, source, "NOT_IN_TABLE" }
+    ' "${ACC_MAP}" | LC_ALL=C sort -t $'\t' -k1,1 > "${NOT_SELECTED}"
+fi
+if [[ -n "${NOT_SELECTED_FILE}" ]]; then
+    if [[ -s "${NOT_SELECTED}" ]]; then
+        mkdir -p "$(dirname "${NOT_SELECTED_FILE}")"
+        { printf 'REQUESTED_ACCESSION\tASSEMBLY_SOURCE\tREASON\n'; cat "${NOT_SELECTED}"; } > "${NOT_SELECTED_FILE}"
+    else
+        rm -f "${NOT_SELECTED_FILE}"
+    fi
+fi
+if [[ -s "${NOT_SELECTED}" ]]; then
+    N_NOT_SELECTED="$(count_lines "${NOT_SELECTED}")"
+    log "warning" "${N_NOT_SELECTED} accession(s) not selected from the NCBI ${Q_ASSEMBLY_SOURCE} table: $(awk -F'\t' 'NR <= 10 { printf "%s%s (%s)", (NR > 1 ? ", " : ""), $1, $3 }' "${NOT_SELECTED}")$( (( N_NOT_SELECTED > 10 )) && echo ', ...'). GenBank (GCA_) and RefSeq (GCF_) accessions are mapped to the genome they are paired with in the other database; NO_PAIR: it has none, PAIR_DIFFERENT: NCBI says the two are different, NOT_IN_TABLE: it (or its pair) is not in the ${Q_ASSEMBLY_SOURCE} table.${NOT_SELECTED_FILE:+ Listed in ${NOT_SELECTED_FILE}.}"
 fi
 TOTAL_SELECTED="$(count_records "${SELECTED_TMP}")"
 

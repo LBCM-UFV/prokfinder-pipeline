@@ -45,6 +45,12 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
   overwrote one another).
 
 ### Changed
+- `search-genomes` maps an accession of the other database to its pair: with `-s genbank` a GCF_ becomes the GCA_ it is paired
+  with, with `-s refseq` a GCA_ becomes its GCF_ (the exact accession of the reference tables, never by the number alone). The same
+  genome asked by both accessions is one row. An accession without a pair (`NO_PAIR`), whose pair NCBI says is different
+  (`PAIR_DIFFERENT`) or that is not in the table (`NOT_IN_TABLE`) is not selected, with a warning, and is listed in
+  `GENOME-METADATA/accessions-not-selected.tsv`. The metadata table has `REQUESTED_ACCESSION` (the accession asked, when it was
+  replaced) and, with `-s genbank`, `NCBI_GENBANK_ASSEMBLY_ACCESSION`.
 - `GENOME_TYPE` has a third value, `sag` (single-cell genome, from "derived from single cell"), and the most specific origin wins
   (sag > mag > isolate_genome): the 12 bacterial genomes with both notes, which were `mag`, are now `sag`. `-g/--genome-type`
   accepts several values separated by commas and the value `sag`; `SELECTED_BY_GENOME_TYPE` is now one column with the values that

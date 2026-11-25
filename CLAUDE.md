@@ -96,7 +96,9 @@ under an exclusive `flock` on `<refdb>/.taxdump.lock`; `search-genomes` reads th
   species (`UPDATED_TAXID`, `UPDATED_RANK`); BacDive is linked to the genomes only by species, and its species table
   (`BACDIVE_CONCATENATED_STRAINS_FOR_SPECIES.tsv`) is written by the normalization, not by the BacDive module.
 - **GenBank and RefSeq (GCA_/GCF_) are different genomes** (their FASTA can differ): never mix them; the NCBI tables
-  carry the paired accession of the other database (and NULL when there is none or NCBI says they differ).
+  carry the paired accession of the other database (and NULL when there is none or NCBI says they differ). A search
+  that asks for an accession of the other database maps it to its pair (exact version) and lists the ones without a
+  pair in `GENOME-METADATA/accessions-not-selected.tsv`; the GTDB taxonomy is matched by the exact GenBank accession.
 - Module headers: line 3 is `# <file> - Prokfinder module <step>: <description>` and a `# Usage:` block
   (tools/build-catalog.py reads them). The Python and R helpers (`.py`, `.R`) have the same line 3 and a `Usage:`
   line (in the docstring of the `.py`, without the `# `); tests/cli/static.bats checks all of them.

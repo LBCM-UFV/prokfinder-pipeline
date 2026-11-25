@@ -181,7 +181,7 @@
       "kind": "filter",
       "takes_value": true,
       "argument": "<acc>",
-      "description": "Accession with version (e.g., GCA_000005845.2): GCA_ with the genbank table (default), GCF_ with -s refseq; the others are left out, with a warning"
+      "description": "Accession with version (e.g., GCA_000005845.2). GenBank (GCA_) and RefSeq (GCF_) are different genomes: an accession of the other database is replaced by the one it is paired with (a GCF_ with -s genbank, a GCA_ with -s refseq); one without a pair is left out, with a warning"
     },
     {
       "name": "--accession-file",

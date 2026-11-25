@@ -167,20 +167,100 @@ refute_genome_selected() {
     assert_output_equals "0"
 }
 
-@test "accessions: GCA_ only with genbank, GCF_ only with -s refseq; the others are left out with a warning" {
-    # GCF_000008565.1 is the RefSeq pair of GCA_000008565.1 (the same genome): never both
+# Sets the pair of <accession> in an NCBI table of a copy of the fixture: its NCBI_<GENBANK|REFSEQ>_ASSEMBLY_ACCESSION and
+# the boolean "NCBI says the two are different"
+# Usage: set_pair <table> <accession> <pair or NULL> <different (true) or NULL>
+set_pair() {
+    awk -F'\t' -v OFS='\t' -v a="$2" -v p="$3" -v d="$4" '
+        NR == 1 { for (i = 1; i <= NF; i++) {
+                      if ($i == "NCBI_REFSEQ_ASSEMBLY_ACCESSION" || $i == "NCBI_GENBANK_ASSEMBLY_ACCESSION") cp = i
+                      if ($i == "ASSEMBLY_PAIRED_ASSEMBLY_REFSEQ_GENBANK_ARE_DIFFERENT") cd = i }
+                  print; next }
+        $1 == a { $cp = p; $cd = d }
+        { print }' "$1" > "$1.new"
+    mv "$1.new" "$1"
+}
+
+D_RADIODURANS_GCF="GCF_000008565.1"
+
+@test "accessions: a GCF_ with -s genbank (a GCA_ with -s refseq) is replaced by the genome it is paired with; the same genome asked twice is one row" {
+    # GCF_000008565.1 is the RefSeq pair of GCA_000008565.1
     run search_fixture genbank -a GCA_000008565.1,GCF_000008565.1,GCA_000008545.1
     assert_success
-    assert_output_contains "[WARNING] 1 accession(s) not found in the NCBI genbank table, so not selected: GCF_000008565.1."
+    refute_output_contains "not selected"
     assert_selected genbank 2
     assert_genome_selected genbank "${D_RADIODURANS}"
+    assert_genome_selected genbank "${T_MARITIMA}"
+    refute_genome_selected genbank "${D_RADIODURANS_GCF}"
+    run tsv_value "$(metadata genbank)" "${D_RADIODURANS}" REQUESTED_ACCESSION
+    assert_output_equals "${D_RADIODURANS_GCF}"
+    run tsv_value "$(metadata genbank)" "${T_MARITIMA}" REQUESTED_ACCESSION
+    assert_output_equals "NULL"
+    run tsv_value "$(metadata genbank)" "${D_RADIODURANS}" NCBI_GENBANK_ASSEMBLY_ACCESSION
+    assert_output_equals "${D_RADIODURANS}"
     run search_fixture refseq -s refseq -a GCA_000008565.1,GCF_000008565.1
     assert_success
-    assert_output_contains "not found in the NCBI refseq table, so not selected: GCA_000008565.1."
+    refute_output_contains "not selected"
     assert_selected refseq 1
-    assert_genome_selected refseq GCF_000008565.1
+    assert_genome_selected refseq "${D_RADIODURANS_GCF}"
+    run tsv_value "$(metadata refseq)" "${D_RADIODURANS_GCF}" REQUESTED_ACCESSION
+    assert_output_equals "${D_RADIODURANS}"
+    run tsv_value "$(metadata refseq)" "${D_RADIODURANS_GCF}" NCBI_GENBANK_ASSEMBLY_ACCESSION
+    assert_output_equals "${D_RADIODURANS}"
     run search_fixture all-found -a GCA_000008565.1
-    refute_output_contains "not found in the NCBI"
+    refute_output_contains "not selected"
+    # (a search without accession filters has no REQUESTED_ACCESSION column)
+    search_fixture no-accession --gtdb-taxon g__Pyrococcus
+    run awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) if ($i == "REQUESTED_ACCESSION") print "found" }' "$(metadata no-accession)"
+    assert_output_equals ""
+}
+
+@test "accessions: one without a pair in the other database is not selected, with a warning and a line in accessions-not-selected.tsv" {
+    # the archaeon has no RefSeq pair: with -s refseq it is left out
+    run search_fixture no-pair -s refseq -a "${UNNAMED_ARCHAEON},${D_RADIODURANS_GCF}"
+    assert_success
+    assert_output_contains "[WARNING] 1 accession(s) not selected from the NCBI refseq table: ${UNNAMED_ARCHAEON} (NO_PAIR)"
+    assert_selected no-pair 1
+    run cat no-pair/OUTPUT/GENOME-METADATA/accessions-not-selected.tsv
+    assert_output_equals $'REQUESTED_ACCESSION\tASSEMBLY_SOURCE\tREASON\n'"${UNNAMED_ARCHAEON}"$'\trefseq\tNO_PAIR'
+    run cat no-pair/SEARCH-GENOMES-COMPLETED.txt
+    assert_output_contains "accessions_not_selected=1"
+    # nothing left out: the file is not written
+    run search_fixture all-selected -a GCA_000008565.1
+    assert_file_not_exists all-selected/OUTPUT/GENOME-METADATA/accessions-not-selected.tsv
+}
+
+@test "accessions: a pair that NCBI says is different (PAIR_DIFFERENT), a GCF_ without GCA_ (NO_PAIR) and a pair that is not in the table (NOT_IN_TABLE)" {
+    cp -r "${PF_FIXTURE_REFDB}" pair-refdb
+    local NCBI="pair-refdb/NCBI/BACTERIA-NCBI-METADATA"
+    # Deinococcus: NCBI says the GenBank and the RefSeq assemblies are different (the pair is NULL in both tables)
+    set_pair "${NCBI}/genbank-metadata.tsv" "${D_RADIODURANS}" NULL true
+    set_pair "${NCBI}/refseq-metadata.tsv" "${D_RADIODURANS_GCF}" NULL true
+    # Thermotoga: the RefSeq assembly has no GenBank pair
+    set_pair "${NCBI}/refseq-metadata.tsv" GCF_000008545.1 NULL NULL
+    # a RefSeq genome whose GenBank pair is not a row of the GenBank table
+    local GONE
+    GONE="$(awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) if ($i == "NCBI_GENBANK_ASSEMBLY_ACCESSION") c = i; next } $1 ~ /^GCF_/ && $c ~ /^GCA_/ && $1 != "GCF_000008565.1" && $1 != "GCF_000008545.1" { print $1 "\t" $c; exit }' "${NCBI}/refseq-metadata.tsv")"
+    local GONE_GCF="${GONE%%$'\t'*}" GONE_GCA="${GONE#*$'\t'}"
+    grep -v "^${GONE_GCA}"$'\t' "${NCBI}/genbank-metadata.tsv" > "${NCBI}/genbank-metadata.tsv.new"
+    mv "${NCBI}/genbank-metadata.tsv.new" "${NCBI}/genbank-metadata.tsv"
+    run bash "${PF_MAIN}" --refdb-dir pair-refdb -o genbank search-genomes -a "${D_RADIODURANS_GCF},GCF_000008545.1,${GONE_GCF},GCA_000091545.1"
+    assert_success
+    assert_output_contains "3 accession(s) not selected from the NCBI genbank table"
+    assert_selected genbank 1
+    assert_genome_selected genbank GCA_000091545.1
+    run cat genbank/OUTPUT/GENOME-METADATA/accessions-not-selected.tsv
+    assert_output_contains $'GCF_000008545.1\tgenbank\tNO_PAIR'
+    assert_output_contains "${D_RADIODURANS_GCF}"$'\tgenbank\tPAIR_DIFFERENT'
+    assert_output_contains "${GONE_GCF}"$'\tgenbank\tNOT_IN_TABLE'
+}
+
+@test "-A: a list of accessions of both databases is mapped as the same accessions of -a" {
+    printf 'GCA_000008565.1\nGCF_000008565.1\nGCA_000008545.1\n' > accessions.txt
+    search_fixture list -A accessions.txt
+    search_fixture direct -a GCA_000008565.1,GCF_000008565.1,GCA_000008545.1
+    assert_same_file <(selected_accessions list) <(selected_accessions direct)
+    assert_selected list 2
 }
 
 ############ AND, OR AND PARENTHESES ################

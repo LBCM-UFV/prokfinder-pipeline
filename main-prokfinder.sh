@@ -119,8 +119,10 @@ EOF
     column is read, and a header line is skipped (-A, -f, -N, --gtdb-taxon-file; -I must not have a header)
 EOF
     pf_help_box "NCBI filters" << EOF
-  -a, --accession <acc>                Accession with version (e.g., GCA_000005845.2): GCA_ with the genbank table
-                                       (default), GCF_ with -s refseq; the others are left out, with a warning
+  -a, --accession <acc>                Accession with version (e.g., GCA_000005845.2). GenBank (GCA_) and RefSeq
+                                       (GCF_) are different genomes: an accession of the other database is replaced
+                                       by the one it is paired with (a GCF_ with -s genbank, a GCA_ with -s refseq);
+                                       one without a pair is left out, with a warning
   -A, --accession-file <file>          List of accessions
   -t, --taxid <id>                     NCBI TaxID of any rank (e.g., 1239 selects every Bacillota genome); a strain
                                        or subspecies TaxID is replaced by its species
@@ -593,6 +595,7 @@ BACDIVE_DIR="${REF_DIR}/BACDIVE"
 GTDB_DIR="${REF_DIR}/GTDB"
 SEARCH_CHECKPOINT="${PROKFINDER_DIR}/SEARCH-GENOMES-COMPLETED.txt"
 SEARCH_ERRORS="${PROKFINDER_DIR}/SEARCH-GENOMES-ERRORS.tsv"   # invalid values and filters of the search
+NOT_SELECTED_FILE=""   # accessions asked that were not selected (set when the results folder is known)
 
 ############ OTHER RUNS IN THE RESULTS FOLDER ############
 #   Only one run may write to a results folder at a time. Before anything is written, Prokfinder looks for the jobs
@@ -1514,8 +1517,9 @@ if [[ -n "${RUN[search-genomes]:-}" ]]; then
                 for (i = 1; i <= m; i++) print other[i]
             }' "${QUERY_TMP}")
 
+        NOT_SELECTED_FILE="${METADATA_DIR}/accessions-not-selected.tsv"
         run_module search-genomes-in-reference-db.sh -q "${QUERY_TMP}" -r "${REF_DIR}" -o "${METADATA}" \
-            --errors-file "${SEARCH_ERRORS}"
+            --errors-file "${SEARCH_ERRORS}" --not-selected-file "${NOT_SELECTED_FILE}"
         cp "${QUERY_TMP}" "${QUERY_FILE}"
         {
             echo "search-genomes completed on $(date +"%Y-%m-%d %H:%M:%S")"
@@ -1523,6 +1527,9 @@ if [[ -n "${RUN[search-genomes]:-}" ]]; then
             echo "expression=${EXPR_TOKENS[*]}"
             echo "assembly_source=${ASSEMBLY_SOURCE}"
             echo "selected_genomes=$(count_records "${METADATA}")"
+            if [[ -f "${NOT_SELECTED_FILE}" ]]; then
+                echo "accessions_not_selected=$(count_records "${NOT_SELECTED_FILE}") (listed in ${NOT_SELECTED_FILE})"
+            fi
             if [[ -f "${SEARCH_ERRORS}" ]]; then
                 echo "ignored_errors=$(count_records "${SEARCH_ERRORS}") (--force-search; listed in ${SEARCH_ERRORS})"
             fi
