@@ -6,16 +6,18 @@
 #     ar53_taxonomy.tsv.gz   ar53_metadata.tsv.gz   bac120_taxonomy.tsv.gz   bac120_metadata.tsv.gz
 # and formats them:
 #   - taxonomy: the lineage "d__...;p__...;...;s__..." is split into one column per rank (prefixes removed);
-#     ranks with no name (e.g. "s__") -> NULL. Four columns of the metadata are added, on the status of the genome
+#     ranks with no name (e.g. "s__") -> NULL. Five columns of the metadata are added, on the status of the genome
 #     in GTDB: GTDB_SPECIES_REPRESENTATIVE (yes/no: the genome is the representative of its GTDB species),
 #     GTDB_REPRESENTATIVE_GENOME (accession of that representative), GTDB_TYPE_MATERIAL (e.g. "type strain of
-#     species"; NULL when it is not type material) and GTDB_TYPE_SPECIES_OF_GENUS (yes/no)
+#     species"; NULL when it is not type material), GTDB_TYPE_SPECIES_OF_GENUS (yes/no) and
+#     GTDB_NCBI_GENBANK_ASSEMBLY_ACCESSION (the GenBank accession of the genome: GTDB lists a RefSeq genome with its
+#     RS_GCF_ accession, and this column says which GCA_ it is paired with)
 #   - metadata: header without spaces, empty/invalid cells -> NULL; the GTDB column "accession" (with the RS_ / GB_
 #     prefix) is renamed gtdb_accession, so it is not confused with ACCESSION
 #   - both: a first column ACCESSION with the NCBI assembly accession (GTDB adds the prefixes RS_ / GB_)
 #
 # Tables written by an older Prokfinder (older format in the checkpoint) are rebuilt from the .tsv.gz files already
-# downloaded.
+# downloaded (nothing is downloaded again: when those files are not on disk, the module stops and says what to do).
 #
 # Usage: download-reference-db-gtdb.sh -o <gtdb_dir> [--url <release_url>] [--force]
 #
@@ -104,7 +106,8 @@ check_md5() {
 }
 
 # Status of each genome in GTDB, from the raw metadata table: <gtdb_accession> <TAB> representative (yes/no) <TAB>
-# accession of the species representative <TAB> type material <TAB> type species of genus (yes/no)
+# accession of the species representative <TAB> type material <TAB> type species of genus (yes/no) <TAB> GenBank
+# accession of the genome (ncbi_genbank_assembly_accession)
 # Empty or invalid values (e.g., "not type material", "not used as type") become NULL with the rule of every
 # reference table (PF_AWK_NULL); the converted values are appended to <null_rows>
 # Usage: gtdb_status <metadata.tsv.gz> <null_rows> <table name>
@@ -122,8 +125,9 @@ gtdb_status() {
         gsub(/\r/, "")
         for (i = 1; i <= NF; i++) col[$i] = i
         if (!("accession" in col) || !("gtdb_representative" in col) || !("gtdb_genome_representative" in col) ||
-            !("gtdb_type_designation_ncbi_taxa" in col) || !("gtdb_type_species_of_genus" in col)) {
-            print "GTDB metadata: the columns accession, gtdb_representative, gtdb_genome_representative, gtdb_type_designation_ncbi_taxa and gtdb_type_species_of_genus are required" > "/dev/stderr"
+            !("gtdb_type_designation_ncbi_taxa" in col) || !("gtdb_type_species_of_genus" in col) ||
+            !("ncbi_genbank_assembly_accession" in col)) {
+            print "GTDB metadata: the columns accession, gtdb_representative, gtdb_genome_representative, gtdb_type_designation_ncbi_taxa, gtdb_type_species_of_genus and ncbi_genbank_assembly_accession are required" > "/dev/stderr"
             exit 2
         }
         next
@@ -132,7 +136,8 @@ gtdb_status() {
         gsub(/\r/, "")
         rep = $(col["gtdb_genome_representative"]); sub(/^(RS|GB)_/, "", rep)
         print $(col["accession"]), yes_no($(col["gtdb_representative"])), value(rep, "GTDB_REPRESENTATIVE_GENOME"),
-              value($(col["gtdb_type_designation_ncbi_taxa"]), "GTDB_TYPE_MATERIAL"), yes_no($(col["gtdb_type_species_of_genus"]))
+              value($(col["gtdb_type_designation_ncbi_taxa"]), "GTDB_TYPE_MATERIAL"), yes_no($(col["gtdb_type_species_of_genus"])),
+              value($(col["ncbi_genbank_assembly_accession"]), "GTDB_NCBI_GENBANK_ASSEMBLY_ACCESSION")
     }'
 }
 
@@ -144,12 +149,12 @@ format_taxonomy() {
     gzip -dc "$1" | awk -F'\t' -v OFS='\t' -v ranks="${RANKS}" -v status="$2" -v null_rows="$3" -v table="$4" "${PF_AWK_NULL}"'
     BEGIN {
         nr = split(ranks, rank, " ")
-        while ((getline line < status) > 0) { split(line, f, "\t"); st[f[1]] = f[2] OFS f[3] OFS f[4] OFS f[5] }
+        while ((getline line < status) > 0) { split(line, f, "\t"); st[f[1]] = f[2] OFS f[3] OFS f[4] OFS f[5] OFS f[6] }
         close(status)
         out = "ACCESSION" OFS "GTDB_ACCESSION"
         for (i = 1; i <= nr; i++) out = out OFS "GTDB_" rank[i]
         print out, "GTDB_TAXONOMY", "GTDB_SPECIES_REPRESENTATIVE", "GTDB_REPRESENTATIVE_GENOME", "GTDB_TYPE_MATERIAL",
-              "GTDB_TYPE_SPECIES_OF_GENUS"
+              "GTDB_TYPE_SPECIES_OF_GENUS", "GTDB_NCBI_GENBANK_ASSEMBLY_ACCESSION"
     }
     {
         gsub(/\r/, "")
@@ -165,7 +170,7 @@ format_taxonomy() {
             if ((rule = pf_null_rule(v)) != "") { pf_null_record("GTDB_" rank[i], raw, rule); v = "NULL" }
             out = out OFS v
         }
-        print out, $2, (($1 in st) ? st[$1] : "NULL" OFS "NULL" OFS "NULL" OFS "NULL")
+        print out, $2, (($1 in st) ? st[$1] : "NULL" OFS "NULL" OFS "NULL" OFS "NULL" OFS "NULL")
     }
     END { pf_null_write(null_rows, table) }'
 }
@@ -189,6 +194,13 @@ if [[ "${FORCE}" -eq 1 ]]; then
     done
 elif [[ -f "${COMPLETED_MARKER}" ]] && ! pf_refdb_format_ok "${OUTPUT_DIR}" "${PF_REFDB_FORMAT_GTDB}"; then
     # Tables of an older Prokfinder: they are formatted again from the files already downloaded
+    # (nothing is downloaded again: a database installed from a Zenodo package has no raw files to format)
+    for DOMAIN in "${PF_DOMAINS[@]}"; do
+        PREFIX="$(pf_gtdb_prefix "${DOMAIN}")"
+        for KIND_DIR in "${DOMAIN}-GTDB-TAXONOMY/${PREFIX}_taxonomy" "${DOMAIN}-GTDB-METADATA/${PREFIX}_metadata"; do
+            [[ -s "${OUTPUT_DIR}/${KIND_DIR}.tsv.gz" ]] || die "The GTDB tables were written by an older version of Prokfinder and the file they are formatted from is not on disk (${OUTPUT_DIR}/${KIND_DIR}.tsv.gz). Use setup --from-zenodo (the package of the current format) or setup --from-source."
+        done
+    done
     log "message" "The GTDB tables were written by an older version of Prokfinder: formatting them again from the files already downloaded."
     for DOMAIN in "${PF_DOMAINS[@]}"; do
         rm -f "$(pf_gtdb_taxonomy_table "${OUTPUT_DIR}" "${DOMAIN}")" "$(pf_gtdb_metadata_table "${OUTPUT_DIR}" "${DOMAIN}")"

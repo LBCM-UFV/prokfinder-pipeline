@@ -742,8 +742,10 @@ PF_REFDB_FORMAT_BACDIVE=5   # 3: NULL-VALUES-BACDIVE.tsv
 #                                its own; salinity in g/L and molar converted to %; the table of the species is written by
 #                                normalize-ncbi-taxids.sh (grouped by the current TaxID), no longer by the BacDive module
 # shellcheck disable=SC2034
-PF_REFDB_FORMAT_GTDB=4      # 3: status of each genome in GTDB (species representative, type material) in the taxonomy;
+PF_REFDB_FORMAT_GTDB=5      # 3: status of each genome in GTDB (species representative, type material) in the taxonomy;
 #                             4: the same NULL rule for these columns ("not used as type" -> NULL), NULL-VALUES-GTDB.tsv
+#                             5: GTDB_NCBI_GENBANK_ASSEMBLY_ACCESSION (the GenBank accession of each genome, from the GTDB metadata),
+#                                the key of the taxonomy assigned from the tables (assign-taxonomy-gtdb.sh)
 
 # Returns 0 if the checkpoint of <db_dir> exists and records the table format <version>
 # Usage: pf_refdb_format_ok <db_dir> <version>

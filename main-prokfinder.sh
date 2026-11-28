@@ -1794,7 +1794,7 @@ TREE_FLAG=()
 if [[ "${USE_GTDBTK_TREE}" -eq 1 ]]; then
     TREE_FLAG=(--use-gtdbtk-tree)
 fi
-run_module assign-taxonomy-gtdb.sh -l "${HIGH_QUALITY_LIST}" -g "${GTDB_DIR}" -o "${TAXONOMY_DIR}" -i "${CLEAN_DIR}" \
+run_module assign-taxonomy-gtdb.sh -l "${HIGH_QUALITY_LIST}" -g "${GTDB_DIR}" -o "${TAXONOMY_DIR}" -m "${METADATA}" -i "${CLEAN_DIR}" \
     -a "${GENES_DIR}" -p "${THREADS}" ${MEMORY_ARGS[@]+"${MEMORY_ARGS[@]}"} ${TREE_FLAG[@]+"${TREE_FLAG[@]}"}
 add_metadata_columns "${METADATA}" "${TAXONOMY_DIR}/genome-taxonomy.tsv"
 

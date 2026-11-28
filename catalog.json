@@ -733,7 +733,7 @@
       "description": "GTDB taxonomy of the genomes",
       "usage": [
         "assign-taxonomy-gtdb.sh - Prokfinder module 7: GTDB taxonomy of the genomes",
-        "Usage: assign-taxonomy-gtdb.sh -l <accession_list> -g <gtdb_dir> -o <taxonomy_dir> [-i <clean_genomes_dir>]"
+        "Usage: assign-taxonomy-gtdb.sh -l <accession_list> -g <gtdb_dir> -o <taxonomy_dir> -m <genome_metadata.tsv>"
       ],
       "language": "bash"
     },
@@ -1235,7 +1235,7 @@
   "reference_database_formats": {
     "NCBI": 6,
     "BACDIVE": 5,
-    "GTDB": 4
+    "GTDB": 5
   },
   "dependencies": {
     "search": [

@@ -418,7 +418,7 @@ Cada genoma de alta qualidade recebe a taxonomia do GTDB pelo primeiro destes m�
 
 | Método | Como |
 |---|---|
-| `GTDB_TABLE` | o genoma está nas tabelas do GTDB do banco de referência (pelo mesmo acesso, pelo par GCA/GCF ou por outra versão) |
+| `GTDB_TABLE` | o genoma está nas tabelas do GTDB do banco de referência, pelo **acesso GenBank exato** (o próprio `GCA_`, ou o `GCA_` com o qual o `GCF_` está pareado): outra versão ou só o número do acesso não casam. Uma linha `RS_` do GTDB só vale se o NCBI confirma que as montagens GenBank e RefSeq são a mesma; se ele diz que são diferentes, o casamento é ignorado, com um aviso, e o genoma segue para o GTDB-Tk |
 | `GTDBTK_ANI` | `gtdbtk ani_rep` (skani, sobre o genoma): o representante do GTDB mais próximo cumpre o critério de espécie do GTDB (ANI ≥ o raio de ANI da espécie, em geral 95 %, e fração alinhada ≥ 0,5). Usa pouca RAM; roda sempre que o GTDB-Tk e o `GTDBTK_DATA_PATH` existirem (senão, um aviso e o passo é pulado) |
 | `GTDBTK_TREE` | só com `--use-gtdbtk-tree`: `identify --genes` → `align` → `classify --genes` (posicionamento na árvore, a partir das proteínas do Pyrodigal). Precisa de muita RAM |
 | `NOT_CLASSIFIED` | nenhum dos anteriores: vai para `NON-CLASSIFIED-GENOMES-BY-GTDB.txt` e fica fora da hierarquia e da desreplicação |

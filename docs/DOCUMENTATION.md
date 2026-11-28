@@ -458,9 +458,9 @@ espera, `search-genomes` e `download-wf` param, e `setup` refaz as tabelas a par
 
 | Banco | Formato atual | Última mudança |
 |---|---|---|
-| NCBI | `PF_REFDB_FORMAT_NCBI=5` | BioProjects da montagem e da BioSample |
+| NCBI | `PF_REFDB_FORMAT_NCBI=6` | 5: BioProjects da montagem e da BioSample; 6: `GENOME_TYPE` com `sag` e a coluna `GENOME_ORIGIN` |
 | BacDive | `PF_REFDB_FORMAT_BACDIVE=5` | Coluna `species`, classes em colunas, `*_range_min/max`, salinidade convertida |
-| GTDB | `PF_REFDB_FORMAT_GTDB=4` | **[a confirmar]** (o comentário de `lib/common.sh:737` cita o formato 3: status do genoma no GTDB) |
+| GTDB | `PF_REFDB_FORMAT_GTDB=5` | 3: status do genoma no GTDB (representante, material tipo); 4: mesma regra de NULL; 5: coluna `GTDB_NCBI_GENBANK_ASSEMBLY_ACCESSION` (a chave da taxonomia por tabela) |
 
 #### Tabela do NCBI (`<fonte>-metadata.tsv`)
 
@@ -642,7 +642,7 @@ Só controla a execução: lê a linha de comando, confere programas e bancos, c
 | 4 | `evaluate-genome-structure-seqkit.sh` | `seqkit stats`: tamanho, contigs, N50, bases N, GC. Passa com contigs < máx., N50 ≥ mín. e N < máx. | `STRUCTURE_STATUS` |
 | 5 | `predict-genes-pyrodigal.sh` + `.py` | Modo single, com tabela 4 quando a densidade codificante é mais de 5 pontos maior que com a 11 e acima de 70%; modo meta só para genomas < 100 kbp. Uma segunda predição com pontas fechadas (`-c`) grava `COMPLETE-GENES/`, sempre, qualquer que seja o desreplicador (ver [A3](#a3-predição-dos-genes-completos-só-quando-for-usada)). | `GENE_PREDICTION_STATUS` |
 | 6 | `evaluate-genome-completeness.sh` | CheckM2 `predict --genes` sobre as proteínas (com `--lowmem` abaixo de 18 GB) decide `QC_STATUS`. BUSCO em modo proteínas, só para os aprovados, com linhagem pelo domínio NCBI (odb12 com BUSCO ≥ 6), é só relatado. | `QC_STATUS` |
-| 7 | `assign-taxonomy-gtdb.sh` | Primeiro método que classifica: tabela do GTDB (mesmo acesso, par GCA/GCF, outra versão), depois `gtdbtk ani_rep` (skani; ANI ≥ raio da espécie e AF ≥ 0,5), depois, com `--use-gtdbtk-tree`, `identify --genes → align → classify --genes` (pplacer com 1 CPU). | `GTDB_CLASSIFICATION_METHOD` |
+| 7 | `assign-taxonomy-gtdb.sh` | Primeiro método que classifica: tabela do GTDB (pelo acesso GenBank exato; linha `RS_` só com o par confirmado pelo NCBI), depois `gtdbtk ani_rep` (skani; ANI ≥ raio da espécie e AF ≥ 0,5), depois, com `--use-gtdbtk-tree`, `identify --genes → align → classify --genes` (pplacer com 1 CPU). | `GTDB_CLASSIFICATION_METHOD` |
 | 8 | `build-taxonomic-dir-hierarchy.sh` | Pastas Domínio/…/Espécie; a folha é o menor rank conhecido. Cada folha tem uma lista de caminhos, sem cópia dos genomas. Refeita a cada execução. | genome-dir-hierarchy.tsv, leaf-directories.tsv |
 | 9 | `dereplicate-genomes.sh` | Dentro de cada folha. skDER: ANI (padrão 99,5%) com fração alinhada de 90%. CiDDER: clusters de proteínas (CD-HIT) dos genes completos até amostrar o pangenoma; com CiDDER < 1.3.7 recebe os genomas. Ambos com `--determine-clusters`. | `REPRESENTATIVE_GENOME` |
 | 10 | `summarize-final-results.sh` + `plot-statistics.R` | Listas finais, genomas deixados de fora, funil de seleção, tabelas por táxon e gráficos. `versions.tsv` e `parameters.tsv` são escritos antes pelo controlador. | FINAL-RESULTS/ |

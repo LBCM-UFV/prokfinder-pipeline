@@ -3,9 +3,14 @@
 # assign-taxonomy-gtdb.sh - Prokfinder module 7: GTDB taxonomy of the genomes
 #
 # Each genome gets the GTDB taxonomy from the first of these methods that classifies it (GTDB_CLASSIFICATION_METHOD):
-#   GTDB_TABLE      the genome is in the GTDB taxonomy tables of the reference databases. GTDB lists each genome under
-#                   only one of its accessions, so the lookup tries, in this order: the same accession; the paired
-#                   GenBank/RefSeq accession (GCA_x.1 <-> GCF_x.1); another version (GCA_x.*)
+#   GTDB_TABLE      the genome is in the GTDB taxonomy tables of the reference databases. GenBank (GCA_) and RefSeq (GCF_)
+#                   are different genomes, so the lookup uses only the exact GenBank accession of the genome (its own
+#                   when it is a GCA_, the one it is paired with when it is a GCF_: NCBI_GENBANK_ASSEMBLY_ACCESSION of
+#                   genome-metadata.tsv) against the one GTDB records for each genome. GTDB lists a RefSeq genome as
+#                   RS_GCF_x: that row is used only when NCBI confirms that the GenBank and the RefSeq assembly are the
+#                   same (the boolean ASSEMBLY_PAIRED_ASSEMBLY_REFSEQ_GENBANK_ARE_DIFFERENT is not true); when it says
+#                   they differ, the match is ignored, with a warning, and the genome goes on to GTDB-Tk. A GB_ row
+#                   matches directly. No other version or number of the accession is tried
 #   GTDBTK_ANI      gtdbtk ani_rep (skani, on the genome sequences): the genome meets the GTDB species circumscription
 #                   criteria with its closest GTDB representative genome (ANI >= the ANI radius of that species,
 #                   usually 95%, and aligned fraction >= 0.5) and gets the taxonomy of that species. It needs GTDB-Tk
@@ -19,8 +24,8 @@
 # only once per genome and reference package. The same command run again with --use-gtdbtk-tree only places in the
 # tree the genomes that are still NOT_CLASSIFIED.
 #
-# Usage: assign-taxonomy-gtdb.sh -l <accession_list> -g <gtdb_dir> -o <taxonomy_dir> [-i <clean_genomes_dir>]
-#                                [-a <genes_dir>] [-p <threads>] [--memory <GB>] [--use-gtdbtk-tree]
+# Usage: assign-taxonomy-gtdb.sh -l <accession_list> -g <gtdb_dir> -o <taxonomy_dir> -m <genome_metadata.tsv>
+#                                [-i <clean_genomes_dir>] [-a <genes_dir>] [-p <threads>] [--memory <GB>] [--use-gtdbtk-tree]
 #
 # Output inside <taxonomy_dir>:
 #   genome-taxonomy.tsv                 ASSEMBLY_ACCESSION GTDB_DOMAIN ... GTDB_SPECIES GTDB_CLASSIFICATION_METHOD
@@ -44,12 +49,14 @@ source "${SCRIPT_DIR}/../lib/common.sh"
 
 usage() {
     cat << EOF
-Usage: $(basename "$0") -l <accession_list> -g <gtdb_dir> -o <taxonomy_dir> [-i <clean_genomes_dir>] [-a <genes_dir>]
-       [-p <threads>] [--memory <GB>] [--use-gtdbtk-tree]
+Usage: $(basename "$0") -l <accession_list> -g <gtdb_dir> -o <taxonomy_dir> -m <genome_metadata.tsv>
+       [-i <clean_genomes_dir>] [-a <genes_dir>] [-p <threads>] [--memory <GB>] [--use-gtdbtk-tree]
 
   -l <file>           Accessions to classify (one per line)
   -g <dir>            ~/prokfinder-refdb/GTDB
   -o <dir>            Output folder
+  -m <file>           genome-metadata.tsv: its NCBI_GENBANK_ASSEMBLY_ACCESSION (the key in the GTDB tables) and
+                      ASSEMBLY_PAIRED_ASSEMBLY_REFSEQ_GENBANK_ARE_DIFFERENT (the guard of the RS_ rows)
   -i <dir>            Folder with the clean genomes (ANI to the GTDB representatives with GTDB-Tk)
   -a <dir>            Folder with the predicted proteins, <ACCESSION>.faa (required with --use-gtdbtk-tree)
   -p <n>              CPUs used by GTDB-Tk (default: 4)
@@ -64,6 +71,7 @@ EOF
 ACC_LIST=""
 GTDB_DIR=""
 TAXONOMY_DIR=""
+GENOME_METADATA=""
 CLEAN_DIR=""
 GENES_DIR=""
 USE_TREE=0
@@ -76,6 +84,7 @@ while [[ $# -gt 0 ]]; do
         -l) ACC_LIST="$2"; shift 2 ;;
         -g) GTDB_DIR="${2%/}"; shift 2 ;;
         -o) TAXONOMY_DIR="${2%/}"; shift 2 ;;
+        -m) GENOME_METADATA="$2"; shift 2 ;;
         -i) CLEAN_DIR="${2%/}"; shift 2 ;;
         -a) GENES_DIR="${2%/}"; shift 2 ;;
         -p) THREADS="$2"; shift 2 ;;
@@ -86,11 +95,12 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-if [[ -z "${ACC_LIST}" || -z "${GTDB_DIR}" || -z "${TAXONOMY_DIR}" ]]; then
-    log "error" "Options -l, -g and -o are required."
+if [[ -z "${ACC_LIST}" || -z "${GTDB_DIR}" || -z "${TAXONOMY_DIR}" || -z "${GENOME_METADATA}" ]]; then
+    log "error" "Options -l, -g, -o and -m are required."
     usage
 fi
 [[ -f "${ACC_LIST}" ]] || die "Accession list not found: ${ACC_LIST}"
+[[ -f "${GENOME_METADATA}" ]] || die "Genome metadata table not found: ${GENOME_METADATA}"
 if [[ "${USE_TREE}" -eq 1 && ( -z "${CLEAN_DIR}" || -z "${GENES_DIR}" ) ]]; then
     die "Options -i (clean genomes folder) and -a (predicted proteins folder) are required with --use-gtdbtk-tree."
 fi
@@ -121,51 +131,84 @@ log "message" "Taxonomic classification of $(count_lines "${WORK_DIR}/accessions
 
 ############ 1. GTDB TABLES ################
 #   Only the rows of the requested genomes are kept in memory.
-#   Output: <accession> <TAB> 7 ranks <TAB> <accession found in GTDB> <TAB> EXACT | PAIRED_ACCESSION | OTHER_VERSION
+#   The key of a genome is its GenBank accession (NCBI_GENBANK_ASSEMBLY_ACCESSION of genome-metadata.tsv), matched whole
+#   with GTDB_NCBI_GENBANK_ASSEMBLY_ACCESSION of the GTDB tables. A row RS_ (a RefSeq genome) is accepted only if NCBI
+#   does not say that the GenBank and the RefSeq assemblies are different (the genomes refused are in blocked_by_pair.tsv).
+#   Output: <accession> <TAB> 7 ranks <TAB> <accession found in GTDB> <TAB> EXACT (NULL when not found)
 #   <TAB> 4 columns of the status in GTDB (the genomes not found have NULL in every column)
 
 STATUS_COLS="GTDB_SPECIES_REPRESENTATIVE GTDB_REPRESENTATIVE_GENOME GTDB_TYPE_MATERIAL GTDB_TYPE_SPECIES_OF_GENUS"
-awk -F'\t' -v OFS='\t' -v acc_file="${WORK_DIR}/accessions.txt" -v ranks="${RANKS} ${STATUS_COLS}" '
-    function num(a) { sub(/^GC[AF]_/, "", a); return a }
-    function base(a) { a = num(a); sub(/[.][0-9]+$/, "", a); return a }
+BLOCKED_BY_PAIR="${WORK_DIR}/blocked_by_pair.tsv"
+: > "${BLOCKED_BY_PAIR}"
+awk -F'\t' -v OFS='\t' -v acc_file="${WORK_DIR}/accessions.txt" -v metadata="${GENOME_METADATA}" -v blocked="${BLOCKED_BY_PAIR}" \
+    -v ranks="${RANKS} ${STATUS_COLS}" '
     BEGIN {
         nr = split(ranks, rank, " ")
         for (k = 1; k <= nr; k++) name[k] = (k <= 7 ? "GTDB_" rank[k] : rank[k])
-        while ((getline a < acc_file) > 0) { want[++n] = a; by_exact[a] = 1; by_num[num(a)] = 1; by_base[base(a)] = 1 }
+        while ((getline a < acc_file) > 0) { want[++n] = a; is_wanted[a] = 1 }
         close(acc_file)
+        # GenBank accession (the key in GTDB) and the pair guard of each genome, from genome-metadata.tsv
+        while ((getline line < metadata) > 0) {
+            split(line, f, "\t")
+            if (++rows == 1) {
+                for (i in f) { if (f[i] == "NCBI_GENBANK_ASSEMBLY_ACCESSION") c_gb = i; if (f[i] == "ASSEMBLY_PAIRED_ASSEMBLY_REFSEQ_GENBANK_ARE_DIFFERENT") c_diff = i }
+                if (!c_gb) { print "ERROR: " metadata " has no NCBI_GENBANK_ASSEMBLY_ACCESSION column: run search-genomes again" > "/dev/stderr"; bad = 1; exit 1 }
+                continue
+            }
+            if (f[1] in is_wanted) {
+                key[f[1]] = (f[c_gb] ~ /^GCA_/ ? f[c_gb] : "")
+                different[f[1]] = (c_diff && tolower(f[c_diff]) == "true")
+            }
+        }
+        close(metadata)
+        for (a in key) if (key[a] != "") by_key[key[a]] = 1
     }
     FNR == 1 {
-        delete col
-        for (i = 1; i <= NF; i++) for (k = 1; k <= nr; k++) if ($i == name[k]) col[k] = i
+        delete col; c_gca = c_gtdb = 0
+        for (i = 1; i <= NF; i++) {
+            for (k = 1; k <= nr; k++) if ($i == name[k]) col[k] = i
+            if ($i == "GTDB_NCBI_GENBANK_ASSEMBLY_ACCESSION") c_gca = i
+            if ($i == "GTDB_ACCESSION") c_gtdb = i
+        }
+        if (!c_gca || !c_gtdb) {
+            print "ERROR: " FILENAME " has no GTDB_NCBI_GENBANK_ASSEMBLY_ACCESSION column (GTDB tables of an older format): run main-prokfinder.sh setup" > "/dev/stderr"
+            bad = 1; exit 1
+        }
         next
     }
-    ($1 in by_exact) || (num($1) in by_num) || (base($1) in by_base) {
+    ($c_gca in by_key) {
         ranks7 = ""; status = ""
         for (k = 1; k <= nr; k++) {
             v = ((k in col) ? $(col[k]) : "NULL")
             if (k <= 7) ranks7 = ranks7 OFS v; else status = status OFS v
         }
-        line = ranks7 OFS $1 SUBSEP status
-        exact[$1] = line; paired[num($1)] = line; other[base($1)] = line
+        row_of[$c_gca] = ranks7 OFS $1 SUBSEP status
+        refseq_row[$c_gca] = ($c_gtdb ~ /^RS_/)
+        gtdb_accession[$c_gca] = $c_gtdb
     }
-    function out(a, line, match_type,   p) {
-        split(line, p, SUBSEP)
-        print a p[1], match_type p[2]
+    function out(a, text,   p) {
+        split(text, p, SUBSEP)
+        print a p[1], "EXACT" p[2]
     }
     END {
+        if (bad) exit 1
         for (i = 1; i <= n; i++) {
-            a = want[i]
-            if (a in exact)              out(a, exact[a], "EXACT")
-            else if (num(a) in paired)   out(a, paired[num(a)], "PAIRED_ACCESSION")
-            else if (base(a) in other)   out(a, other[base(a)], "OTHER_VERSION")
-            else {
-                line = a
-                for (k = 1; k <= nr + 2; k++) line = line OFS "NULL"
-                print line
+            a = want[i]; k = key[a]
+            if (k != "" && (k in row_of)) {
+                # a RefSeq row classifies the RefSeq genome: it is the one of this genome only if NCBI confirms the pair
+                if (refseq_row[k] && different[a]) { print a, gtdb_accession[k] > blocked }
+                else { out(a, row_of[k]); continue }
             }
+            text = a
+            for (j = 1; j <= nr + 2; j++) text = text OFS "NULL"
+            print text
         }
     }
 ' "${GTDB_TABLES[@]}" > "${WORK_DIR}/table_lookup.tsv"
+
+while IFS=$'\t' read -r BLOCKED_ACC BLOCKED_GTDB; do
+    log "warning" "${BLOCKED_ACC}: GTDB lists ${BLOCKED_GTDB}, but NCBI says that the GenBank and the RefSeq assemblies are different, so the GTDB table cannot classify this genome (no GCA_/GCF_ correspondence); it goes to GTDB-Tk."
+done < "${BLOCKED_BY_PAIR}"
 
 awk -F'\t' '$10 == "NULL" { print $1 }' "${WORK_DIR}/table_lookup.tsv" > "${WORK_DIR}/not_in_gtdb.txt"
 N_NOT_IN_GTDB="$(count_lines "${WORK_DIR}/not_in_gtdb.txt")"

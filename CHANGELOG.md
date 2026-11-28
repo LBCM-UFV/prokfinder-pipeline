@@ -45,6 +45,13 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
   overwrote one another).
 
 ### Changed
+- The GTDB taxonomy from the tables is matched by the exact GenBank accession only: `assign-taxonomy-gtdb.sh` uses the GCA_ of the
+  genome (its own, or the one its GCF_ is paired with: `NCBI_GENBANK_ASSEMBLY_ACCESSION` of `genome-metadata.tsv`, new option `-m`)
+  against the new column `GTDB_NCBI_GENBANK_ASSEMBLY_ACCESSION` of the GTDB taxonomy tables (GTDB format 4 -> 5; `setup` formats the
+  tables again from the files already downloaded). The `PAIRED_ACCESSION` and `OTHER_VERSION` matches are gone (`GTDB_TABLE_MATCH`
+  is `EXACT`): GenBank and RefSeq are different genomes. A GTDB row `RS_` (a RefSeq genome) is used only when NCBI confirms the pair;
+  when it says that the GenBank and the RefSeq assemblies are different, the match is ignored, with a warning, and the genome goes to
+  GTDB-Tk (`ani_rep`).
 - `search-genomes` maps an accession of the other database to its pair: with `-s genbank` a GCF_ becomes the GCA_ it is paired
   with, with `-s refseq` a GCA_ becomes its GCF_ (the exact accession of the reference tables, never by the number alone). The same
   genome asked by both accessions is one row. An accession without a pair (`NO_PAIR`), whose pair NCBI says is different
