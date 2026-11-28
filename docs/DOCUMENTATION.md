@@ -172,9 +172,9 @@ Ficam em `~/prokfinder-refdb` (ou `--refdb-dir`), são instalados uma vez e comp
 ./main-prokfinder.sh run-on-cluster setup --from-source   # monta das fontes (horas), no cluster
 ```
 
-> **Atenção:** o registro `refdb-zenodo.tsv` só tem pacotes NCBI e BacDive no formato 3, e o código lê o formato 5.
-> Com esse registro, `setup` sem opções deve parar com "No Zenodo package with the NCBI table format 5" e pedir
-> `--from-source`. Ver a pendência [A1](#a1-publicar-pacotes-do-zenodo-nos-formatos-que-o-código-lê).
+> **Banco de referência no Zenodo:** o registro `refdb-zenodo.tsv` aponta para a versão 2026.11 (registro 24636571 no zenodo.org: NCBI formato 6,
+> BacDive formato 5 e GTDB formato 5, release 232), os formatos que este código lê. Quando um formato muda, é preciso publicar uma versão nova e trocar
+> `HOST`, `RECORD` e as linhas `PACKAGE`; o teste de `tests/cli/static.bats` falha enquanto algum `PF_REFDB_FORMAT_<DB>` não tiver pacote.
 > *(fonte: `refdb-zenodo.tsv` · `lib/common.sh` · `pf_install_refdb_package`)*
 
 ### 2.6 Conferir a instalação
@@ -803,25 +803,17 @@ Pontos que mudam a ordem do arquivo de pendências:
 
 #### A1. Publicar pacotes do Zenodo nos formatos que o código lê
 
-*Tipo: bug.* **Prioridade mantida (crítica).** `refdb-zenodo.tsv` só tem pacotes NCBI e BacDive no formato 3, e o
-código espera o formato 5 (`PF_REFDB_FORMAT_NCBI=5`, `PF_REFDB_FORMAT_BACDIVE=5`). O pacote do GTDB (formato 4) está
-em dia (`PF_REFDB_FORMAT_GTDB=4`). `pf_registry_package` procura um pacote do formato exato e não acha, e
-`pf_install_refdb_package` para com o erro "No Zenodo package with the NCBI table format 5…". Com isso, a instalação
-padrão (`setup`) de um usuário novo não funciona; só `--from-source`, que leva horas. O registro também aponta para o
-`sandbox.zenodo.org` (registro 624829), que não dá DOI definitivo e pode ser apagado.
-*(fonte: `refdb-zenodo.tsv`; `lib/common.sh:725-737, 754-799`; conferido em 24/11/2026)*
+*Tipo: bug.* **Feita em 28/11/2026.** O registro só tinha pacotes NCBI e BacDive no formato 3 (e o GTDB no 4, no `sandbox.zenodo.org`), enquanto o código
+lia o NCBI 5, BacDive 5 e GTDB 4, então a instalação padrão (`setup`) de um usuário novo não funcionava; só `--from-source`, que leva horas.
 
-Próximos passos:
+O que foi feito:
 
-1. Gerar pacotes NCBI e BacDive no formato 5 a partir de um `setup --from-source` no cluster.
-2. Publicá-los no zenodo.org (DOI definitivo) e trocar `HOST`, `RECORD`, o nome do arquivo e o MD5.
-3. A mensagem de erro de `pf_install_refdb_package` (`lib/common.sh:799`) **já sugere `setup --from-source`**; a dúvida
-   do arquivo de pendências está resolvida. Falta só dizer quais formatos o registro oferece (por exemplo,
-   "o registro tem o formato 3; este Prokfinder lê o 5").
-4. Acrescentar um teste em `tests/cli/static.bats` que falhe quando o registro não tiver um pacote para cada
-   `PF_REFDB_FORMAT_<DB>`. Assim, uma mudança de formato sem pacote novo aparece no CI.
-5. Publicar uma vez só, com a M9 (ver "Ordem sugerida"): o pacote do NCBI já sai no formato 6; o formato 5 do NCBI
-   não é publicado.
+1. A mensagem de erro de `pf_install_refdb_package` lista os formatos que o registro oferece (`pf_registry_formats`).
+2. Um teste em `tests/cli/static.bats` falha quando o registro não tem um pacote para cada `PF_REFDB_FORMAT_<DB>`.
+3. Os pacotes foram gerados no cluster com os formatos novos (NCBI 6 com a M9, BacDive 5, GTDB 5 com a etapa de mapeamento GCA↔GCF), publicados no
+   **zenodo.org** (versão 2026.11, registro 24636571) e o `refdb-zenodo.tsv` aponta para eles (HOST, RECORD, arquivos e MD5).
+4. Conferido com um `setup` real num refdb vazio, que baixou os três pacotes, instalou e normalizou os TaxIDs, e uma busca (`--gtdb-taxon g__Thermus AND --temp-growth 45:`
+   deu 142 genomas).
 
 #### A0. Memória mínima da classificação GTDB-Tk por ANI (sem árvore)
 

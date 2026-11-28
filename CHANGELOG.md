@@ -45,6 +45,8 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
   overwrote one another).
 
 ### Changed
+- The ready-made reference databases are published on zenodo.org (version 2026.11, record 24636571: NCBI format 6, BacDive format 5, GTDB format 5, release 232) and
+  `refdb-zenodo.tsv` points to them, so `setup` works again without `--from-source`. The packages of format 3 are gone from the registry.
 - The GTDB taxonomy from the tables is matched by the exact GenBank accession only: `assign-taxonomy-gtdb.sh` uses the GCA_ of the
   genome (its own, or the one its GCF_ is paired with: `NCBI_GENBANK_ASSEMBLY_ACCESSION` of `genome-metadata.tsv`, new option `-m`)
   against the new column `GTDB_NCBI_GENBANK_ASSEMBLY_ACCESSION` of the GTDB taxonomy tables (GTDB format 4 -> 5; `setup` formats the

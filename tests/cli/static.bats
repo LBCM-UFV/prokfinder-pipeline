@@ -14,7 +14,6 @@ bash_scripts() {
 }
 
 @test "refdb-zenodo.tsv has a package for the table format of each database the code reads" {
-    skip "known bug: refdb-zenodo.tsv has no package of the current formats (A1 / etapa 7; remove this skip when they are published)"
     local DB FORMAT
     for DB in NCBI BACDIVE GTDB; do
         FORMAT="$(pf_var "PF_REFDB_FORMAT_${DB}")"
