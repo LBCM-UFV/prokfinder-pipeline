@@ -435,6 +435,11 @@ pf_version_ge() {
     [[ "$(printf '%s\n%s\n' "$1" "$2" | LC_ALL=C sort -V | awk 'NR == 1')" == "$2" ]]
 }
 
+# curl with the system libraries: on the UFV cluster the modules put their own OpenSSL in LD_LIBRARY_PATH, and the system curl then
+# fails with "symbol lookup error: libk5crypto.so.3: undefined symbol: EVP_KDF_ctrl". Every script that sources this file gets it
+# (a function: it is used by the downloads of setup, the taxdump and the Zenodo packages).
+curl() { env -u LD_LIBRARY_PATH curl "$@"; }
+
 # The oldest CiDDER that dereplicates predicted proteomes (1.3.6 stops without genome files; fixed in 1.3.7)
 # shellcheck disable=SC2034  # used by the modules
 PF_CIDDER_MIN_PROTEOME_VERSION=1.3.7

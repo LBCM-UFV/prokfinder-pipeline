@@ -1047,6 +1047,11 @@
       "usage": "Usage: pf_version_ge <version> <minimum>"
     },
     {
+      "name": "curl",
+      "summary": "curl with the system libraries: on the UFV cluster the modules put their own OpenSSL in LD_LIBRARY_PATH, and the system curl then fails with \"symbol lookup error: libk5crypto.so.3: undefined symbol: EVP_KDF_ctrl\". Every script that sources this file gets it (a function: it is used by the downloads of setup, the taxdump and the Zenodo packages).",
+      "usage": ""
+    },
+    {
       "name": "pf_citation",
       "summary": "Prints the DOIs (or the website) to cite for a component of versions.tsv, separated by \"; \" (CITATIONS.md has the full references; a new program or database gets a line here and in CITATIONS.md). Nothing for an unknown component.",
       "usage": "Usage: pf_citation <component>"

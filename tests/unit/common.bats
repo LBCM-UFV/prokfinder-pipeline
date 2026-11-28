@@ -230,6 +230,15 @@ PACKAGE	GTDB	4	new.tar.gz	bbb
     assert_output_equals ""
 }
 
+@test "curl: runs without LD_LIBRARY_PATH (the libraries of the cluster modules break the system curl)" {
+    mkdir fake-bin
+    printf '#!/usr/bin/env bash\necho "LD=${LD_LIBRARY_PATH:-unset} args=$*"\n' > fake-bin/curl
+    chmod +x fake-bin/curl
+    run env PATH="${PWD}/fake-bin:${PATH}" LD_LIBRARY_PATH=/some/lib bash -c 'source "${PF_ROOT}/lib/common.sh"; curl -fsSL -o out https://example.test'
+    assert_success
+    assert_output_equals "LD=unset args=-fsSL -o out https://example.test"
+}
+
 @test "pf_registry_formats: the formats of the packages of a database, in increasing order" {
     printf 'HOST\th.test\nRECORD\t42\nPACKAGE\tGTDB\t10\tb.tar.gz\tbbb\nPACKAGE\tGTDB\t4\ta.tar.gz\taaa\nPACKAGE\tNCBI\t3\tn.tar.gz\tccc\n' > registry.tsv
     run pf_eval 'pf_registry_formats registry.tsv GTDB'
