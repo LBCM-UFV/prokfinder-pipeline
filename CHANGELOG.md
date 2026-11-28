@@ -95,6 +95,10 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
 ### Removed
 - `download-reference-db-ncbi.sh --taxdump-dir` and `download-reference-db-bacdive.sh --taxdump-dir`.
 
+### Fixed
+- `setup` could not download the NCBI taxdump (nor the other files) in a PBS job of the UFV cluster: the modules put their own OpenSSL in
+  `LD_LIBRARY_PATH` and the system `curl` failed with "undefined symbol: EVP_KDF_ctrl". The scripts now run `curl` without `LD_LIBRARY_PATH`.
+
 ## [0.5.0] - 2026-10-29
 
 ### Changed

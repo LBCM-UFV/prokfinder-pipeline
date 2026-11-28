@@ -1396,6 +1396,10 @@ Medir o tempo e o tamanho da imagem antes e depois (hoje: ~14 GB em disco; ~15�
 colunas usuais do NCBI, como temperatura de crescimento, tipo de amostra e condições de cultivo. Essas informações estão
 nos atributos livres da BioSample.
 
+**Ligação com a M9 (`GENOME_ORIGIN`).** Os atributos `sample_type`, `culture_collection` e a fonte de isolamento da BioSample servirão para
+separar o SAG de uma cultura do SAG de uma amostra ambiental, isto é, para resolver os genomas com `GENOME_ORIGIN = unclassified` (SAGs sem a
+nota de metagenoma, hoje 18 378 no banco). Até lá, as notas do NCBI não distinguem os dois casos.
+
 **O que o código faz hoje:**
 
 - Os atributos da BioSample (`Assembly BioSample Attribute Name` e `Assembly BioSample Attribute Value`) só existem
