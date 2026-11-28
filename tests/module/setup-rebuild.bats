@@ -107,6 +107,27 @@ assert_rebuilt_table() {
     assert_file_exists "${REFDB}/BACDIVE/BACDIVE-FORMATTED-TSV/bacdive-taxid-status.tsv"
 }
 
+@test "NCBI: GENOME_TYPE and GENOME_ORIGIN rebuilt from the notes: sag > mag > isolate_genome, and the origin of each" {
+    local TABLE="${REFDB}/NCBI/BACTERIA-NCBI-METADATA/genbank-metadata.tsv"
+    # derived from single cell and from metagenome: a sag of an environmental sample
+    run tsv_value "${TABLE}" GCA_000291785.1 GENOME_TYPE
+    assert_output_equals "sag"
+    run tsv_value "${TABLE}" GCA_000291785.1 GENOME_ORIGIN
+    assert_output_equals "environmental"
+    # derived from single cell only
+    run tsv_value "${TABLE}" GCA_000372265.1 GENOME_TYPE
+    assert_output_equals "sag"
+    run tsv_value "${TABLE}" GCA_000372265.1 GENOME_ORIGIN
+    assert_output_equals "unclassified"
+    # Thermus: isolates; the GenBank mags (derived from metagenome only) are environmental
+    run tsv_value "${TABLE}" GCA_000091545.1 GENOME_TYPE
+    assert_output_equals "isolate_genome"
+    run tsv_value "${TABLE}" GCA_000091545.1 GENOME_ORIGIN
+    assert_output_equals "isolate"
+    run awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) { if ($i == "GENOME_TYPE") t = i; if ($i == "GENOME_ORIGIN") o = i }; next } $t == "mag" && $o != "environmental"' "${TABLE}"
+    assert_output_equals ""
+}
+
 @test "BacDive: strain and species tables are the same as in the complete database" {
     local TABLE
     for TABLE in BACDIVE_DATA_FORMATTED BACDIVE_CONCATENATED_REFERENCES_FOR_STRAIN; do

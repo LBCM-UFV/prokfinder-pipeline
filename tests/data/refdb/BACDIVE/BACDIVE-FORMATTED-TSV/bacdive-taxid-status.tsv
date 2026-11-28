@@ -16,6 +16,7 @@ ncbi_tax_id	TAXID_STATUS	UPDATED_TAXID	RANK	UPDATED_RANK	UPDATED_ORGANISM_NAME	T
 56956	CURRENT	56956	species	species	Thermus brockianus	2026-10-01
 56957	CURRENT	56957	species	species	Thermus oshimai	2026-10-01
 78344	CURRENT	78448	subspecies	species	Bifidobacterium pullorum	2026-10-01
+83558	CURRENT	83558	species	species	Chlamydia pneumoniae	2026-10-01
 88189	CURRENT	88189	species	species	Thermus igniterrae	2026-10-01
 88190	CURRENT	88190	species	species	Thermus antranikianii	2026-10-01
 171864	CURRENT	171864	species	species	Thermus kawarayensis	2026-10-01

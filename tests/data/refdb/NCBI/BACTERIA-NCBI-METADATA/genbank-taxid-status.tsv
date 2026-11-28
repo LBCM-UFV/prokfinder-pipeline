@@ -1,5 +1,8 @@
 ASSEMBLY_ACCESSION	TAXID	TAXID_STATUS	UPDATED_TAXID	RANK	UPDATED_RANK	UPDATED_ORGANISM_NAME	TAXDUMP_DATE
+GCA_000372265.1	932038	CURRENT	932038	species	species	actinobacterium SCGC AAA023-J06	2026-10-01
+GCA_000091085.2	115711	CURRENT	83558	strain	species	Chlamydia pneumoniae	2026-10-01
 GCA_000008565.1	243230	CURRENT	1299	strain	species	Deinococcus radiodurans	2026-10-01
+GCA_000291785.1	569153	CURRENT	569153	species	species	Prochlorococcus sp. W4	2026-10-01
 GCA_000008545.1	243274	CURRENT	2336	strain	species	Thermotoga maritima	2026-10-01
 GCA_000008125.1	262724	CURRENT	274	strain	species	Thermus thermophilus	2026-10-01
 GCA_000091545.1	300852	CURRENT	274	strain	species	Thermus thermophilus	2026-10-01
@@ -138,7 +141,6 @@ GCA_033577555.1	275	CURRENT	275	species	species	Thermus sp.	2026-10-01
 GCA_033581815.1	275	CURRENT	275	species	species	Thermus sp.	2026-10-01
 GCA_937906275.1	274	CURRENT	274	species	species	Thermus thermophilus	2026-10-01
 GCA_937929975.1	157149	CURRENT	157149	species	species	uncultured Thermus sp.	2026-10-01
-GCA_937961615.1	157149	CURRENT	157149	species	species	uncultured Thermus sp.	2026-10-01
 GCA_938010445.1	157149	CURRENT	157149	species	species	uncultured Thermus sp.	2026-10-01
 GCA_938085495.1	157149	CURRENT	157149	species	species	uncultured Thermus sp.	2026-10-01
 GCA_041641215.1	2614257	CURRENT	2614257	species	species	Thermaceae bacterium	2026-10-01

@@ -10,6 +10,11 @@
 #     phylum of Thermus), Thermotoga maritima MSB8 (thermophilic bacterium outside Thermus) and Methanocaldococcus
 #     jannaschii DSM 2661 (thermophilic archaeon outside Pyrococcus). Species with many BacDive strains (e.g.,
 #     Escherichia coli) are avoided: every strain of a species is needed to rebuild its BacDive row
+#   - single-cell genomes: Prochlorococcus sp. W4 GCA_000291785.1 (derived from single cell and from metagenome: a sag
+#     with the origin environmental) and the actinobacterium SCGC AAA023-J06 GCA_000372265.1 (derived from single cell
+#     only: a sag with the origin unclassified)
+#   - Chlamydia pneumoniae AR39 GCA_000091085.2 / GCF_000091085.2: NCBI says that its GenBank and RefSeq assemblies are
+#     different (ASSEMBLY_PAIRED_ASSEMBLY_REFSEQ_GENBANK_ARE_DIFFERENT is true), so neither has a pair
 # The GenBank and RefSeq assemblies of the same genome (same accession number) are both kept.
 #
 # Output (same layout as the reference database folder):
@@ -32,7 +37,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../../lib/common.sh"
 
 GENERA="Thermus Pyrococcus"
-EXTRA_ACCESSIONS="GCA_964347835.1 GCA_000008565.1 GCA_000008545.1 GCA_000091665.1"
+EXTRA_ACCESSIONS="GCA_964347835.1 GCA_000008565.1 GCA_000008545.1 GCA_000091665.1 GCA_000291785.1 GCA_000372265.1 GCA_000091085.2"
 
 usage() {
     awk 'NR > 2 && /^#/ { sub(/^# ?/, ""); print; next } NR > 2 { exit }' "${BASH_SOURCE[0]}"

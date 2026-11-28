@@ -230,6 +230,21 @@ D_RADIODURANS_GCF="GCF_000008565.1"
     assert_file_not_exists all-selected/OUTPUT/GENOME-METADATA/accessions-not-selected.tsv
 }
 
+@test "accessions: the pair of Chlamydia pneumoniae AR39 is different for NCBI (a real case of the fixture): the GCF_ is not mapped to the GCA_" {
+    run search_fixture different -a GCA_000091085.2,GCF_000091085.2
+    assert_success
+    assert_selected different 1
+    assert_genome_selected different GCA_000091085.2
+    run cat different/OUTPUT/GENOME-METADATA/accessions-not-selected.tsv
+    assert_output_equals $'REQUESTED_ACCESSION\tASSEMBLY_SOURCE\tREASON\nGCF_000091085.2\tgenbank\tPAIR_DIFFERENT'
+    run search_fixture different-refseq -s refseq -a GCA_000091085.2,GCF_000091085.2
+    assert_success
+    assert_selected different-refseq 1
+    assert_genome_selected different-refseq GCF_000091085.2
+    run cat different-refseq/OUTPUT/GENOME-METADATA/accessions-not-selected.tsv
+    assert_output_contains $'GCA_000091085.2\trefseq\tPAIR_DIFFERENT'
+}
+
 @test "accessions: a pair that NCBI says is different (PAIR_DIFFERENT), a GCF_ without GCA_ (NO_PAIR) and a pair that is not in the table (NOT_IN_TABLE)" {
     cp -r "${PF_FIXTURE_REFDB}" pair-refdb
     local NCBI="pair-refdb/NCBI/BACTERIA-NCBI-METADATA"
@@ -390,6 +405,11 @@ rows_violating() {
     assert_output_contains "invalid assembly level"
 }
 
+# Single-cell genomes of the fixture: Prochlorococcus sp. W4 (derived from single cell and from metagenome: a sag of an
+# environmental sample) and the actinobacterium SCGC AAA023-J06 (derived from single cell only)
+SAG_ENVIRONMENTAL="GCA_000291785.1"
+SAG_UNCLASSIFIED="GCA_000372265.1"
+
 @test "-g/--genome-type: isolate_genome, mag and sag (several values = OR); an unknown type is listed and stops the search" {
     run search_fixture mag -g mag
     assert_success
@@ -400,25 +420,35 @@ rows_violating() {
     assert_success
     run rows_violating isolate GENOME_TYPE '$c == "isolate_genome"'
     assert_output_equals ""
-    # (the fixture has no sag: the two values together are every genome of the fixture's types)
-    run search_fixture both --genome-type isolate_genome,mag
+    # a genome derived from a single cell is a sag, also when its notes say that it is derived from a metagenome
+    run search_fixture sag -g sag
     assert_success
-    [[ "$(selected_accessions both | wc -l)" -eq $(( $(selected_accessions mag | wc -l) + $(selected_accessions isolate | wc -l) )) ]]
-    run tsv_value "$(metadata both)" "$(selected_accessions mag | awk 'NR == 1')" GENOME_TYPE_MATCH
-    assert_output_equals "mag"
+    assert_selected sag 2
+    assert_genome_selected sag "${SAG_ENVIRONMENTAL}"
+    assert_genome_selected sag "${SAG_UNCLASSIFIED}"
+    refute_genome_selected mag "${SAG_ENVIRONMENTAL}"
+    run search_fixture all --genome-type isolate_genome,mag,sag
+    assert_success
+    [[ "$(selected_accessions all | wc -l)" -eq $(( $(selected_accessions mag | wc -l) + $(selected_accessions isolate | wc -l) + 2 )) ]]
+    run tsv_value "$(metadata all)" "${SAG_UNCLASSIFIED}" GENOME_TYPE_MATCH
+    assert_output_equals "sag"
     run search_fixture bad-type -g cell
     assert_failure
     assert_output_contains "invalid genome type (isolate_genome, mag or sag)"
 }
 
 @test "--genome-origin: isolate, environmental and unclassified (several values = OR); an unknown origin stops the search" {
+    # environmental: the mags and the sag with the metagenome note; unclassified: the sag without it; isolate: the isolates
     run search_fixture environmental --genome-origin environmental
     assert_success
     run rows_violating environmental GENOME_ORIGIN '$c == "environmental"'
     assert_output_equals ""
-    # (in the fixture, the environmental genomes are the mags, and the isolates are the isolate_genome)
     search_fixture mag -g mag
-    assert_same_file <(selected_accessions mag) <(selected_accessions environmental)
+    assert_same_file <(LC_ALL=C sort -u <(selected_accessions mag) <(echo "${SAG_ENVIRONMENTAL}")) <(selected_accessions environmental)
+    run search_fixture unclassified --genome-origin unclassified
+    assert_success
+    assert_selected unclassified 1
+    assert_genome_selected unclassified "${SAG_UNCLASSIFIED}"
     run search_fixture isolate --genome-origin isolate
     assert_success
     run rows_violating isolate GENOME_TYPE '$c == "isolate_genome"'
@@ -426,40 +456,14 @@ rows_violating() {
     run search_fixture two --genome-origin isolate,environmental
     assert_success
     [[ "$(selected_accessions two | wc -l)" -eq $(( $(selected_accessions environmental | wc -l) + $(selected_accessions isolate | wc -l) )) ]]
+    # both filters: a sag whose origin is environmental
+    run search_fixture sag-environmental -g sag AND --genome-origin environmental
+    assert_success
+    assert_selected sag-environmental 1
+    assert_genome_selected sag-environmental "${SAG_ENVIRONMENTAL}"
     run search_fixture bad-origin --genome-origin cultured
     assert_failure
     assert_output_contains "invalid genome origin (isolate, environmental or unclassified)"
-}
-
-@test "sag: a genome of a single cell is a sag; its origin is environmental (with the metagenome note) or unclassified (without it)" {
-    # a copy of the fixture where two mags are made a sag, one of them without the metagenome note
-    cp -r "${PF_FIXTURE_REFDB}" sag-refdb
-    local TABLE="sag-refdb/NCBI/BACTERIA-NCBI-METADATA/genbank-metadata.tsv"
-    local -a MAGS
-    mapfile -t MAGS < <(awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) if ($i == "GENOME_TYPE") c = i; next } $c == "mag" { print $1 }' "${TABLE}" | awk 'NR <= 2')
-    awk -F'\t' -v OFS='\t' -v a="${MAGS[0]}" -v b="${MAGS[1]}" '
-        NR == 1 { for (i = 1; i <= NF; i++) { if ($i == "GENOME_TYPE") t = i; if ($i == "GENOME_ORIGIN") o = i } print; next }
-        $1 == a { $t = "sag"; $o = "environmental" }
-        $1 == b { $t = "sag"; $o = "unclassified" }
-        { print }' "${TABLE}" > "${TABLE}.new"
-    mv "${TABLE}.new" "${TABLE}"
-    local N_MAG
-    N_MAG="$(search_fixture ref-mag -g mag >/dev/null; selected_accessions ref-mag | wc -l)"
-    run bash "${PF_MAIN}" --refdb-dir sag-refdb -o sag search-genomes -g sag
-    assert_success
-    assert_selected sag 2
-    run bash "${PF_MAIN}" --refdb-dir sag-refdb -o unclassified search-genomes --genome-origin unclassified
-    assert_success
-    assert_selected unclassified 1
-    assert_genome_selected unclassified "${MAGS[1]}"
-    run bash "${PF_MAIN}" --refdb-dir sag-refdb -o sag-environmental search-genomes -g sag AND --genome-origin environmental
-    assert_success
-    assert_selected sag-environmental 1
-    assert_genome_selected sag-environmental "${MAGS[0]}"
-    # the two sags are no longer mags
-    run bash "${PF_MAIN}" --refdb-dir sag-refdb -o mags search-genomes -g mag
-    assert_success
-    assert_selected mags $(( N_MAG - 2 ))
 }
 
 @test "-t/--taxid: the TaxID of the organism or of any rank of its lineage" {

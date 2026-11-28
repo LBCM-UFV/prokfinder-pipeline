@@ -54,6 +54,39 @@
 276	|	strain Wai33 A1	|	strain Wai33 A1 <type strain>	|	type material	|
 276	|	Thermus filiformis Hudson et al. 1987	|		|	authority	|
 276	|	Thermus filiformis	|		|	scientific name	|
+809	|	Chlamydiaceae Rake 1957 (Approved Lists 1980) emend. Everett et al. 1999	|		|	authority	|
+809	|	Chlamydiaceae Rake 1957 (Approved Lists 1980) emend. Sachse et al. 2015	|		|	authority	|
+809	|	Chlamydiaceae	|		|	scientific name	|
+810	|	"Bedsonia" Meyer 1953	|		|	authority	|
+810	|	Bedsonia	|		|	synonym	|
+810	|	Chlamydia Jones et al. 1945 (Approved Lists 1980) emend. Everett et al. 1999	|		|	authority	|
+810	|	Chlamydia Jones et al. 1945 (Approved Lists 1980) emend. Sachse et al. 2015	|		|	authority	|
+810	|	Chlamydia	|		|	scientific name	|
+810	|	Chlamydophila Everett et al. 1999	|		|	authority	|
+810	|	Chlamydophila	|		|	synonym	|
+810	|	"Miyagawanella" Brumpt 1938	|		|	authority	|
+810	|	Miyagawanella	|		|	synonym	|
+810	|	"Prowazekia" Coles 1953	|		|	synonym	|
+810	|	"Rakeia" Levaditi et al. 1964	|		|	authority	|
+810	|	Rakeia	|		|	synonym	|
+810	|	Rickettsiaformis	|		|	synonym	|
+810	|	"Rickettsiaformis" Zhdanov and Korenblit 1950	|		|	authority	|
+1117	|	blue-green algae	|		|	common name	|
+1117	|	blue-green bacteria	|		|	common name	|
+1117	|	cyanobacteria	|	cyanobacteria <blast name>	|	blast name	|
+1117	|	cyanobacteria	|	cyanobacteria <genbank common name>	|	genbank common name	|
+1117	|	"Cyanobacteria" (ex Stanier 1974) Cavalier-Smith, 2002	|		|	authority	|
+1117	|	Cyanobacteriophyta Oren, Mares & Rippka, 2022	|		|	authority	|
+1117	|	Cyanobacteriophyta	|		|	synonym	|
+1117	|	Cyanobacteriota Oren et al. 2022	|		|	authority	|
+1117	|	Cyanobacteriota	|		|	scientific name	|
+1117	|	Cyanophycota	|		|	synonym	|
+1117	|	Cyanophyta	|		|	synonym	|
+1117	|	cyanophytes	|		|	common name	|
+1117	|	Oxygenic photosynthetic bacteria	|		|	equivalent name	|
+1117	|	Oxyphotobacteria	|		|	synonym	|
+1218	|	Prochlorococcus Chisholm et al. 2001	|		|	authority	|
+1218	|	Prochlorococcus	|		|	scientific name	|
 1297	|	"Deinococcaeota" Oren et al. 2015	|		|	authority	|
 1297	|	Deinococcaeota	|		|	synonym	|
 1297	|	Deinococcota corrig. Weisburg et al. 2021	|		|	authority	|
@@ -192,6 +225,16 @@
 48510	|	environmental samples	|	environmental samples <archaea,domain Archaea>	|	scientific name	|
 49928	|	unclassified Bacteria	|		|	scientific name	|
 49928	|	unclassified Eubacteria (miscellaneous)	|		|	synonym	|
+51291	|	Chlamydiales	|		|	scientific name	|
+51291	|	Chlamydiales Storz and Page 1971 (Approved Lists 1980)	|		|	authority	|
+51291	|	Chlamydiales Storz and Page 1971 (Approved Lists 1980) emend. Everett et al. 1999	|		|	authority	|
+51291	|	Chlamydiales Storz and Page 1971 (Approved Lists 1980) emend. Gupta et al. 2015	|		|	authority	|
+51291	|	chlamydias	|	chlamydias <blast name>	|	blast name	|
+51291	|	chlamydias	|	chlamydias <genbank common name>	|	genbank common name	|
+52018	|	unclassified Actinobacteria (class)	|		|	equivalent name	|
+52018	|	unclassified Actinobacteridae	|		|	synonym	|
+52018	|	unclassified Actinomycetes	|		|	scientific name	|
+52018	|	unclassified Actinomycetia	|		|	synonym	|
 53953	|	ATCC 700860	|	ATCC 700860 <type strain>	|	type material	|
 53953	|	DSM 12428	|	DSM 12428 <type strain>	|	type material	|
 53953	|	JCM 9974	|	JCM 9974 <type strain>	|	type material	|
@@ -269,6 +312,15 @@
 78448	|	JCM 1214	|	JCM 1214 <type strain>	|	type material	|
 78448	|	LMG 11572	|	LMG 11572 <type strain>	|	type material	|
 78448	|	LMG:11572	|	LMG:11572 <type strain>	|	type material	|
+83558	|	ATCC VR-2282	|	ATCC VR-2282 <type strain>	|	type material	|
+83558	|	ATCC:VR:2282	|	ATCC:VR:2282 <type strain>	|	type material	|
+83558	|	Chlamydia pneumoniae Grayston et al. 1989 (Approved Lists 1980)	|		|	authority	|
+83558	|	Chlamydia pneumoniae	|		|	scientific name	|
+83558	|	Chlamydophila pneumoniae (Grayston et al. 1989) Everett et al. 1999	|		|	authority	|
+83558	|	Chlamydophila pneumoniae	|		|	synonym	|
+83558	|	DSM 19748	|	DSM 19748 <type strain>	|	type material	|
+83558	|	strain TW-183	|	strain TW-183 <type strain>	|	type material	|
+83558	|	strain TWAR	|	strain TWAR <type strain>	|	type material	|
 85004	|	Bifidobacteriales	|		|	scientific name	|
 85004	|	Bifidobacteriales Stackebrandt et al. 1997 emend. Zhi et al. 2009	|		|	authority	|
 88189	|	ATCC 700962	|	ATCC 700962 <type strain>	|	type material	|
@@ -288,6 +340,8 @@
 115547	|	uncultured Archaea archaeon	|		|	synonym	|
 115547	|	uncultured archaeon	|		|	scientific name	|
 115547	|	uncultured archaeoote	|		|	equivalent name	|
+115711	|	Chlamydia pneumoniae AR39	|		|	scientific name	|
+115711	|	Chlamydophila pneumoniae AR39	|		|	synonym	|
 118964	|	Deinococcales Rainey et al. 1997	|		|	authority	|
 118964	|	Deinococcales	|		|	scientific name	|
 118964	|	radio-resistant micrococci	|		|	common name	|
@@ -351,6 +405,16 @@
 201174	|	"Actinobacteriota" Whitman et al. 2018	|		|	authority	|
 201174	|	Actinomycetota corrig. Goodfellow 2021	|		|	authority	|
 201174	|	Actinomycetota	|		|	scientific name	|
+204428	|	"Chlamydaeota" Oren et al. 2015	|		|	authority	|
+204428	|	Chlamydaeota	|		|	synonym	|
+204428	|	"Chlamydiae" Garrity and Holt 2012	|		|	authority	|
+204428	|	Chlamydiae	|		|	synonym	|
+204428	|	Chlamydiota corrig. Garrity and Holt 2021	|		|	synonym	|
+204428	|	Chlamydiota	|		|	scientific name	|
+204429	|	Chlamydiae Cavalier-Smith, 2002	|		|	authority	|
+204429	|	Chlamydiia (Horn 2011) emend. Gupta et al. 2016	|		|	synonym	|
+204429	|	Chlamydiia Horn 2016	|		|	synonym	|
+204429	|	Chlamydiia	|		|	scientific name	|
 243230	|	Deinococcus radiodurans ATCC 13939	|		|	equivalent name	|
 243230	|	Deinococcus radiodurans DSM 20539	|		|	equivalent name	|
 243230	|	Deinococcus radiodurans R1 = ATCC 13939 = DSM 20539	|		|	scientific name	|
@@ -412,6 +476,7 @@
 540988	|	Thermus islandicus Bjornsdottir et al. 2009	|		|	authority	|
 540988	|	Thermus islandicus	|		|	scientific name	|
 540988	|	Thermus sp. PRI-2268	|		|	includes	|
+569153	|	Prochlorococcus sp. W4	|		|	scientific name	|
 570924	|	Thermus sp. NMX2.A1	|		|	scientific name	|
 743525	|	Thermus scotoductus SA-01	|		|	scientific name	|
 743525	|	Thermus scotoductus strain SA-01	|		|	equivalent name	|
@@ -427,12 +492,14 @@
 798128	|	Thermus thermophilus strain JL-18	|		|	equivalent name	|
 798128	|	Thermus thermophilus str. JL-18	|		|	equivalent name	|
 874265	|	unclassified Thermaceae	|		|	scientific name	|
+932038	|	actinobacterium SCGC AAA023-J06	|		|	scientific name	|
 1008460	|	JCM 16557	|	JCM 16557 <type strain>	|	type material	|
 1008460	|	Pyrococcus yayanosii Birrien et al. 2011	|		|	authority	|
 1008460	|	Pyrococcus yayanosii	|		|	scientific name	|
 1008460	|	strain CH1	|	strain CH1 <type strain>	|	type material	|
 1046939	|	Thermus sp. 93170	|		|	scientific name	|
 1111069	|	Thermus sp. CCB_US3_UF1	|		|	scientific name	|
+1113537	|	Chlamydia/Chlamydophila group	|		|	scientific name	|
 1123386	|	Thermus antranikianii DSM 12462	|		|	scientific name	|
 1123387	|	Thermus aquaticus DSM 625	|		|	scientific name	|
 1123388	|	Thermus igniterrae ATCC 700962	|		|	scientific name	|
@@ -487,6 +554,9 @@
 1761908	|	"Thermus sediminis" Zhou et al. 2018	|		|	authority	|
 1761908	|	Thermus sediminis Zhou et al. 2021	|		|	authority	|
 1761908	|	Thermus sp. L198	|		|	includes	|
+1783257	|	Chlamydiae/Verrucomicrobia group	|		|	includes	|
+1783257	|	Chlamydiales/Verrucomicrobia group	|		|	includes	|
+1783257	|	PVC group	|		|	scientific name	|
 1783272	|	Bacillati (Gibbons and Murray 1978) Oren and Goker 2024	|		|	authority	|
 1783272	|	Bacillati	|		|	scientific name	|
 1783272	|	Firmacutes Gibbons and Murray 1978 (Approved Lists 1980)	|		|	authority	|
@@ -500,6 +570,7 @@
 1783272	|	Terrabacteria	|		|	synonym	|
 1783272	|	"Terrabacterida" Luketa 2012	|		|	authority	|
 1783272	|	Terrabacterida	|		|	synonym	|
+1798711	|	Cyanobacteriota/Melainabacteria group	|		|	scientific name	|
 1869227	|	Bacteria bacterium	|		|	synonym	|
 1869227	|	Bacterial sp.	|		|	synonym	|
 1869227	|	Bacteria sp.	|		|	synonym	|
@@ -512,6 +583,8 @@
 1869227	|	unknown bacteria	|		|	synonym	|
 1869227	|	Unknown eubacteria	|		|	synonym	|
 1869227	|	Unknown eubacterium	|		|	synonym	|
+1890424	|	Synechococcales L.Hoffmann, J.Komarek & J. Kastovsky, 2005	|		|	authority	|
+1890424	|	Synechococcales	|		|	scientific name	|
 1913990	|	Deinococcota bacterium	|		|	scientific name	|
 1913990	|	Deinococcus-Thermus bacterium	|		|	equivalent name	|
 1930763	|	CCTCC AB 2016305	|	CCTCC AB 2016305 <type strain>	|	type material	|
@@ -550,6 +623,7 @@
 2509362	|	Thermus thermamylovorans	|		|	scientific name	|
 2614257	|	Thermaceae bacterium	|		|	scientific name	|
 2619321	|	unclassified Thermus	|		|	scientific name	|
+2627481	|	unclassified Prochlorococcus	|		|	scientific name	|
 2629106	|	unclassified Pyrococcus	|		|	scientific name	|
 2862456	|	KCTC 82627	|	KCTC 82627 <type strain>	|	type material	|
 2862456	|	MCCC 1K06118	|	MCCC 1K06118 <type strain>	|	type material	|
@@ -559,6 +633,10 @@
 2862456	|	Thermus brevis	|		|	scientific name	|
 2862456	|	Thermus sp. PS18	|		|	includes	|
 2862456	|	Thermus sp. SYSU G05001	|		|	includes	|
+2881426	|	"Cyanobiaceae" Salazar et al., 2020	|		|	authority	|
+2881426	|	Cyanobiaceae	|		|	synonym	|
+2881426	|	Prochlorococcaceae Komarek & Strunecky, 2020	|		|	authority	|
+2881426	|	Prochlorococcaceae	|		|	scientific name	|
 2908145	|	CGMCC 1.19258	|	CGMCC 1.19258 <type strain>	|	type material	|
 2908145	|	CGMCC-1.19258	|	CGMCC-1.19258 <type strain>	|	type material	|
 2908145	|	CGMCC:1.19258	|	CGMCC:1.19258 <type strain>	|	type material	|
@@ -679,10 +757,18 @@
 3026935	|	UICC-B-84	|	UICC-B-84 <type strain>	|	type material	|
 3026935	|	UICC:B-84	|	UICC:B-84 <type strain>	|	type material	|
 3026935	|	UICCB-84	|	UICCB-84 <type strain>	|	type material	|
+3028117	|	c__Cyanobacteriia	|		|	equivalent name	|
+3028117	|	Cyanophyceae Hauck, 1884	|		|	authority	|
+3028117	|	Cyanophyceae Schaffner, 1909	|		|	authority	|
+3028117	|	Cyanophyceae	|		|	scientific name	|
+3028117	|	Gloeobacteria Cavalier-Smith, 2002	|		|	authority	|
+3028117	|	Gloeobacteria	|		|	synonym	|
 3366610	|	"Euryarchaeida" Luketa 2012	|		|	authority	|
 3366610	|	Euryarchaeida	|		|	synonym	|
 3366610	|	Methanobacteriati (Garrity and Holt 2023) Oren and Goker 2024	|		|	authority	|
 3366610	|	Methanobacteriati	|		|	scientific name	|
+3379134	|	Pseudomonadati (Gibbons and Murray 1978) Oren and Goker 2024	|		|	authority	|
+3379134	|	Pseudomonadati	|		|	scientific name	|
 3384194	|	Thermotogati Battistuzzi and Hedges 2024	|		|	authority	|
 3384194	|	Thermotogati	|		|	scientific name	|
 3384194	|	"Thermotogida" Luketa 2012	|		|	authority	|

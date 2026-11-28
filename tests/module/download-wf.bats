@@ -122,7 +122,7 @@ assert_value() {
     assert_value "${FINAL}/versions.tsv" busco VERSION "BUSCO 6.1.0"
     assert_value "${FINAL}/versions.tsv" gtdbtk VERSION "gtdbtk: version 2.7.2 Copyright 2017 Pierre-Alain Chaumeil, Aaron Mussig and Donovan Parks"
     assert_value "${FINAL}/versions.tsv" skder VERSION "skDER v1.3.6"
-    assert_value "${FINAL}/versions.tsv" GTDB VERSION "v232 2026-10-24 09:31:51 (format 5)"
+    assert_value "${FINAL}/versions.tsv" GTDB VERSION "v232 2026-11-28 16:57:11 (format 5)"
     assert_value "${FINAL}/versions.tsv" gtdbtk-reference VERSION r232
     assert_value "${FINAL}/versions.tsv" checkm2-database VERSION checkm2-fake.dmnd
     assert_value "${FINAL}/versions.tsv" busco-lineages VERSION "archaea_odb12,bacteria_odb12"
