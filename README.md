@@ -72,7 +72,7 @@ máquina e são montados no contêiner.
 ```bash
 git clone https://github.com/LBCM-UFV/prokfinder-pipeline.git
 cd prokfinder-pipeline
-docker build -f docker/Dockerfile -t prokfinder .                       # imagem completa (~15-20 min; ~14 GB em disco)
+docker build -f docker/Dockerfile -t prokfinder .                       # imagem completa (~10-15 min; ~11 GB em disco)
 docker build -f docker/Dockerfile --build-arg WITH_GTDBTK=0 -t prokfinder .   # sem GTDB-Tk (menor)
 
 # Uso: a mesma linha de comando do main-prokfinder.sh

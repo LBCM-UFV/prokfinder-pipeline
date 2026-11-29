@@ -1,6 +1,8 @@
-# CheckM2 (its own environment; the database is mounted at run time: CHECKM2DB)
+# CheckM2 (its own environment; the database is mounted at run time: CHECKM2DB). Input of docker/make-lockfiles.sh.
+# TensorFlow is left to the solver (checkm2 1.1.0 accepts >=2.17,<2.20); pin tensorflow=2.17 here only if the real
+# CheckM2 fails with "Illegal instruction" on a CPU without AVX (cluster node c16)
 channels:
   - conda-forge
   - bioconda
 dependencies:
-  - checkm2=1.1
+  - checkm2=1.1.0

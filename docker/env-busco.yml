@@ -1,6 +1,7 @@
-# BUSCO (its own environment; the lineage datasets are downloaded to <refdb>/BUSCO on first use)
+# BUSCO (its own environment; the lineage datasets are downloaded to <refdb>/BUSCO on first use). Input of
+# docker/make-lockfiles.sh
 channels:
   - conda-forge
   - bioconda
 dependencies:
-  - busco=6
+  - busco=6.1.0

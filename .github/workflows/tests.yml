@@ -27,7 +27,7 @@ jobs:
           environment-name: prokfinder-tests
           create-args: >-
             -c conda-forge -c bioconda
-            bash gawk jq unzip ncbi-datasets-cli=18 taxonkit=0.20 seqkit=2.12 python=3.12 pyrodigal=3.7.1
+            bash gawk jq unzip ncbi-datasets-cli=18 taxonkit=0.20 seqkit=2.14.0 python=3.12 pyrodigal=3.7.1
           cache-environment: true
 
       # bats-core pinned to the version used locally

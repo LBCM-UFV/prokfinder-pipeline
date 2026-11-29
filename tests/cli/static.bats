@@ -64,3 +64,40 @@ bash_scripts() {
     run python3 "${PF_ROOT}/tools/build-catalog.py" --check
     assert_success
 }
+
+@test "docker: every program of docker/env-*.yml has an exact version" {
+    local FILE LINE
+    for FILE in "${PF_ROOT}"/docker/env-*.yml; do
+        while IFS= read -r LINE; do
+            case "${LINE}" in
+                bash|gawk|jq|curl|unzip|r-base) ;;                  # system tools: the lockfile fixes them
+                *=[0-9]*) ;;
+                *) echo "${FILE}: '${LINE}' has no exact version (name=x.y)" >&2; return 1 ;;
+            esac
+        done < <(awk '/^dependencies:/ { d = 1; next } d && /^  - / { sub(/^  - /, ""); sub(/[ \t]*#.*/, ""); print }' "${FILE}")
+    done
+}
+
+@test "docker: each env-*.yml has a lockfile with the pinned programs (run docker/make-lockfiles.sh after changing one)" {
+    local FILE NAME LOCK PIN PROGRAM VERSION
+    for FILE in "${PF_ROOT}"/docker/env-*.yml; do
+        NAME="$(basename "${FILE}" .yml)"
+        NAME="${NAME#env-}"
+        LOCK="${PF_ROOT}/docker/lock/${NAME}.linux-64.lock"
+        [[ -f "${LOCK}" ]] || { echo "missing ${LOCK}" >&2; return 1; }
+        [[ "$(awk '$0 == "@EXPLICIT"' "${LOCK}")" == "@EXPLICIT" ]] || { echo "${LOCK} is not an explicit lockfile" >&2; return 1; }
+        while IFS= read -r PIN; do
+            PROGRAM="${PIN%%=*}"
+            VERSION="${PIN#*=}"
+            case "${PROGRAM}" in python|r-base) continue ;; esac
+            [[ -n "$(awk -v p="/${PROGRAM}-${VERSION}-" 'index($0, p) { print; exit }' "${LOCK}")" ]] \
+                || { echo "${LOCK} does not have ${PROGRAM} ${VERSION} (env-${NAME}.yml changed?)" >&2; return 1; }
+        done < <(awk '/^dependencies:/ { d = 1; next } d && /^  - .*=[0-9]/ { sub(/^  - /, ""); sub(/[ \t]*#.*/, ""); print }' "${FILE}")
+    done
+}
+
+@test "docker/make-lockfiles.sh -h shows the usage" {
+    run bash "${PF_ROOT}/docker/make-lockfiles.sh" -h
+    assert_success
+    [[ "${output}" == *"Usage"* ]]
+}

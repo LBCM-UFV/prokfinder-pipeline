@@ -101,14 +101,14 @@ Docker e no CI; o código não impõe versões mínimas, exceto onde indicado.
 
 | Programa | Usado em | Versão (Docker / CI) | Observação |
 |---|---|---|---|
-| `datasets`, `dataformat` | setup --from-source, download-wf | ncbi-datasets-cli (CI: 18) | Download desidratado e reidratação dos genomas |
-| `taxonkit` | search-genomes | 0.20 | Só converte nomes de táxon em TaxID (`--ncbi-taxon`, `-N`) |
-| `seqkit` | download-wf | 2 (CI: 2.12) | Filtro de contigs e estatísticas |
-| Python 3 + `pyrodigal` | download-wf | python 3.12, pyrodigal 3 (CI: 3.7.1) | Predição de genes; o pyrodigal vem com o skder |
-| `checkm2` + banco | download-wf | 1.1 | Ambiente próprio; banco em `CHECKM2DB` |
-| `busco` | download-wf | 6 | Ambiente próprio; dispensável com `--skip-busco` |
-| `skder` / `cidder` | download-wf | ≥ 1.3.7 | CiDDER só lê proteomas a partir de 1.3.7 *(fonte: `lib/common.sh` · `PF_CIDDER_MIN_PROTEOME_VERSION`)* |
-| `gtdbtk` + pacote | download-wf (opcional) | 2.7 | ANI dos genomas fora das tabelas do GTDB; árvore com `--use-gtdbtk-tree`; pacote em `GTDBTK_DATA_PATH` |
+| `datasets`, `dataformat` | setup --from-source, download-wf | 18.41.1 (CI: 18) | Download desidratado e reidratação dos genomas |
+| `taxonkit` | search-genomes | 0.20.0 | Só converte nomes de táxon em TaxID (`--ncbi-taxon`, `-N`) |
+| `seqkit` | download-wf | 2.14.0 (CI: 2.14.0) | Filtro de contigs e estatísticas |
+| Python 3 + `pyrodigal` | download-wf | python 3.12, pyrodigal 3.7.1 (CI: 3.7.1) | Predição de genes; o pyrodigal vem com o skder |
+| `checkm2` + banco | download-wf | 1.1.0 (TensorFlow 2.18.0) | Ambiente próprio; banco em `CHECKM2DB` |
+| `busco` | download-wf | 6.1.0 | Ambiente próprio; dispensável com `--skip-busco` |
+| `skder` / `cidder` | download-wf | 1.3.9 | CiDDER só lê proteomas a partir de 1.3.7 *(fonte: `lib/common.sh` · `PF_CIDDER_MIN_PROTEOME_VERSION`)* |
+| `gtdbtk` + pacote | download-wf (opcional) | 2.8.0 | ANI dos genomas fora das tabelas do GTDB; árvore com `--use-gtdbtk-tree`; pacote em `GTDBTK_DATA_PATH`; a 2.8.0 só aceita o pacote **r232** (`COMPATIBLE_REF_DATA_VERSIONS` do GTDB-Tk) |
 | `Rscript` | download-wf (opcional) | r-base | Só gráficos finais (R base) |
 | Ferramentas Unix | todos | sistema | `awk`, `gawk`, `sort`, `gzip`, `tar`, `curl`, `unzip`, `md5sum`, `jq`; `flock` nas travas dos bancos |
 
@@ -154,12 +154,19 @@ docker/prokfinder-docker.sh search-genomes -T 45:80 AND -O rod download-wf
 
 - Base `mambaorg/micromamba:1.5.10`; ambiente principal em `base` e ambientes `checkm2`, `busco` e `gtdbtk`, cada um
   chamado por um *wrapper* em `/usr/local/bin`. *(fonte: `docker/Dockerfile`)*
+- As versões são fixas: `docker/env-*.yml` têm as versões exatas e `docker/make-lockfiles.sh` as resolve em
+  `docker/lock/<ambiente>.linux-64.lock` (URLs exatas e MD5), que o Dockerfile instala. Para atualizar um programa,
+  mude o `env-*.yml`, rode `docker/make-lockfiles.sh` e comite os lockfiles. Depois de trocar a versão de uma ferramenta,
+  rode com `--force-curation`: os caches por genoma não registram a versão (ver B5).
+- Tags em `jprocha2005/prokfinder`: todo push em `main`/`docker` publica `sha-<commit>` e o nome da branch; só uma
+  release publica a tag da versão e `latest`. O digest aparece no resumo da execução do workflow e deve ser anotado no
+  CHANGELOG da release. *(fonte: `.github/workflows/docker-publish.yml`)*
 - Os bancos não ficam na imagem. O wrapper monta, nos mesmos caminhos, a pasta atual, a pasta dos bancos
   (`--refdb-dir` ou `~/prokfinder-refdb`), a pasta de `-o` e as pastas de `CHECKM2DB` e `GTDBTK_DATA_PATH`, e roda o
   contêiner com o usuário de quem chamou. *(fonte: `docker/prokfinder-docker.sh:3-17`)*
 - A imagem usada é `prokfinder` (local); outra se escolhe com `--image <nome>` como primeiro argumento. A imagem
   publicada é `jprocha2005/prokfinder`, construída por `.github/workflows/docker-publish.yml` em push para `docker`
-  ou `main` e em releases. *(fonte: `docker/prokfinder-docker.sh:21-25` · `CLAUDE.md` · Git)*
+  ou `main` e em releases (ver as tags acima). *(fonte: `docker/prokfinder-docker.sh:21-25` · `CLAUDE.md` · Git)*
 
 ### 2.5 Bancos de referência
 
@@ -859,6 +866,10 @@ Fazer junto com a A2 e a M3 se elas vierem antes.
 ### Prioridade alta: corrigir antes do próximo uso real
 
 #### A4. Atualizar a imagem do Docker Hub com as versões novas
+
+**Feita em 28/11/2026 (código e imagem local; falta o teste do CheckM2 real no cluster, incluindo o c16).** Versões fixas
+em `docker/env-*.yml`, lockfiles em `docker/lock/` (`docker/make-lockfiles.sh`), tags `sha-<commit>` em todo push e
+`latest` só em release. Imagem local: 11,2 GB, `--check` com as versões abaixo. O texto a seguir é a análise original.
 
 *Tipo: manutenção.* **Concordo com "alta"**: não bloqueia ninguém hoje, mas é a base de M4, M8 e B7.
 As versões foram atualizadas no computador pessoal e instaladas no cluster, mas a imagem e os `docker/env-*.yml`
