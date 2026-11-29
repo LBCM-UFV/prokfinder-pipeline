@@ -867,9 +867,12 @@ Fazer junto com a A2 e a M3 se elas vierem antes.
 
 #### A4. Atualizar a imagem do Docker Hub com as versões novas
 
-**Feita em 28/11/2026 (código e imagem local; falta o teste do CheckM2 real no cluster, incluindo o c16).** Versões fixas
-em `docker/env-*.yml`, lockfiles em `docker/lock/` (`docker/make-lockfiles.sh`), tags `sha-<commit>` em todo push e
-`latest` só em release. Imagem local: 11,2 GB, `--check` com as versões abaixo. O texto a seguir é a análise original.
+**Feita em 29/11/2026.** Versões fixas em `docker/env-*.yml`, lockfiles em `docker/lock/` (`docker/make-lockfiles.sh`),
+tags `sha-<commit>` em todo push e `latest` só em release. Imagem: 11,2 GB. **CheckM2 real conferido no cluster:** com o
+TensorFlow que o solver escolheu (2.18.0) a imagem dá `Illegal instruction` no c12 (sem AVX); com `tensorflow=2.17.0`, o
+mesmo do módulo do cluster, roda e dá os mesmos valores do módulo nos 6 genomas de teste (imagem `sha-6730b3d`, `.sif` de
+2,4 GB em `~/dados/singularity-images/`). Dentro do contêiner o `CHECKM2DB` precisa do bind da pasta do banco
+(`-B /data/db`; só `-B /storage1` não basta). O texto a seguir é a análise original.
 
 *Tipo: manutenção.* **Concordo com "alta"**: não bloqueia ninguém hoje, mas é a base de M4, M8 e B7.
 As versões foram atualizadas no computador pessoal e instaladas no cluster, mas a imagem e os `docker/env-*.yml`
