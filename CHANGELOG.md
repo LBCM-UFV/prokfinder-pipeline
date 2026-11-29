@@ -105,6 +105,9 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
 - `download-reference-db-ncbi.sh --taxdump-dir` and `download-reference-db-bacdive.sh --taxdump-dir`.
 
 ### Fixed
+- The tests of GitHub Actions failed on `shellcheck` (SC2319, a newer version than the local one) in the check of the
+  `ISOLATION_SOURCE` regular expression of `search-genomes`; the check is unchanged. The workflows use actions that run on
+  Node.js 24 (checkout v6, setup-micromamba v3, docker login v4 and build-push v7).
 - `setup` could not download the NCBI taxdump (nor the other files) in a PBS job of the UFV cluster: the modules put their own OpenSSL in
   `LD_LIBRARY_PATH` and the system `curl` failed with "undefined symbol: EVP_KDF_ctrl". The scripts now run `curl` without `LD_LIBRARY_PATH`.
 

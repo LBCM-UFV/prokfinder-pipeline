@@ -16,13 +16,13 @@ jobs:
         shell: bash -el {0}                    # login shell: the micromamba environment is active in every step
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       # Programs of the genome search, of the rebuild of the reference tables (setup) and of the download-wf steps that
       # the tests run for real (seqkit, Pyrodigal: pinned, the expected tables have its gene counts); shellcheck comes
       # with the runner; the other programs of download-wf are the fake ones of tests/bin; without R, no graph is drawn
       - name: Install the programs (micromamba)
-        uses: mamba-org/setup-micromamba@v2
+        uses: mamba-org/setup-micromamba@v3
         with:
           environment-name: prokfinder-tests
           create-args: >-

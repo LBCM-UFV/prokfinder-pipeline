@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       # The image is large and the runner keeps little free disk, so unused preinstalled tools are removed
       - name: Free disk space
@@ -30,7 +30,7 @@ jobs:
           df -h /
 
       - name: Log in to Docker Hub
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           username: jprocha2005
           password: ${{ secrets.TOKEN_DOCKER_HUB }}
@@ -58,7 +58,7 @@ jobs:
       # and docker/lock/*.lock
       - name: Build and push Docker image
         id: build
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./docker/Dockerfile

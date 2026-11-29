@@ -382,7 +382,7 @@ while IFS= read -r LINE || [[ -n "${LINE}" ]]; do
         ISOLATION_SOURCE)
             # an extended regular expression (a plain text is one too); bash returns 2 when it does not compile
             RC=0
-            [[ "" =~ ${VALUE,,} ]] || RC=$?
+            ( [[ "" =~ ${VALUE,,} ]] ) || RC=$?
             if [[ "${RC}" -eq 2 ]]; then
                 filter_error "${ID}" "${VALUE}" "invalid regular expression (write \\ before ( ) [ ] . * + ? | ^ \$ to search them as text)"
                 continue
