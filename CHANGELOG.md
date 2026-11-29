@@ -9,12 +9,12 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
 ## [Unreleased]
 
 ### Added
-- `docker/make-lockfiles.sh` and `docker/lock/*.lock`: the Docker image installs explicit lockfiles (exact package
+- `docker/make-lockfiles.sh [<environment> ...]` and `docker/lock/*.lock`: the Docker image installs explicit lockfiles (exact package
   URLs and MD5), solved from `docker/env-*.yml`, so every build has the same packages. Static tests check that each
   `env-*.yml` pins its programs and that the lockfiles have them.
 - The Docker image pins seqkit 2.14.0, skDER/CiDDER 1.3.9, Pyrodigal 3.7.1, NCBI Datasets 18.41.1, taxonkit 0.20.0,
-  CheckM2 1.1.0, BUSCO 6.1.0 and GTDB-Tk 2.8.0 (it accepts only the GTDB r232 reference package). TensorFlow is left
-  to the solver (2.18.0). After updating the programs, run again with `--force-curation`: the per-genome caches do not
+  CheckM2 1.1.0 (with TensorFlow 2.17.0: 2.18.0 dies with "Illegal instruction" on the cluster nodes without AVX), BUSCO 6.1.0
+  and GTDB-Tk 2.8.0 (it accepts only the GTDB r232 reference package). After updating the programs, run again with `--force-curation`: the per-genome caches do not
   record the version of the tool.
 - `GENOME_ORIGIN` in the NCBI tables (`isolate`, `environmental`, `unclassified`) and the filter `--genome-origin` (several values
   separated by commas). `environmental` is a genome of an environmental sample, in general of an organism never cultivated, that was

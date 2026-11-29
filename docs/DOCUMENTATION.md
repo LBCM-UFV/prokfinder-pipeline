@@ -105,7 +105,7 @@ Docker e no CI; o código não impõe versões mínimas, exceto onde indicado.
 | `taxonkit` | search-genomes | 0.20.0 | Só converte nomes de táxon em TaxID (`--ncbi-taxon`, `-N`) |
 | `seqkit` | download-wf | 2.14.0 (CI: 2.14.0) | Filtro de contigs e estatísticas |
 | Python 3 + `pyrodigal` | download-wf | python 3.12, pyrodigal 3.7.1 (CI: 3.7.1) | Predição de genes; o pyrodigal vem com o skder |
-| `checkm2` + banco | download-wf | 1.1.0 (TensorFlow 2.18.0) | Ambiente próprio; banco em `CHECKM2DB` |
+| `checkm2` + banco | download-wf | 1.1.0 (TensorFlow 2.17.0, fixo: a 2.18.0 dá "Illegal instruction" em CPU sem AVX, como o c12) | Ambiente próprio; banco em `CHECKM2DB` |
 | `busco` | download-wf | 6.1.0 | Ambiente próprio; dispensável com `--skip-busco` |
 | `skder` / `cidder` | download-wf | 1.3.9 | CiDDER só lê proteomas a partir de 1.3.7 *(fonte: `lib/common.sh` · `PF_CIDDER_MIN_PROTEOME_VERSION`)* |
 | `gtdbtk` + pacote | download-wf (opcional) | 2.8.0 | ANI dos genomas fora das tabelas do GTDB; árvore com `--use-gtdbtk-tree`; pacote em `GTDBTK_DATA_PATH`; a 2.8.0 só aceita o pacote **r232** (`COMPATIBLE_REF_DATA_VERSIONS` do GTDB-Tk) |
