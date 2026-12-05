@@ -1,6 +1,7 @@
-# GTDB-Tk (its own environment; the reference package is mounted at run time: GTDBTK_DATA_PATH)
+# GTDB-Tk (its own environment; the reference package is mounted at run time: GTDBTK_DATA_PATH). Input of
+# docker/make-lockfiles.sh. GTDB-Tk 2.8.0 accepts only the r232 reference package
 channels:
   - conda-forge
   - bioconda
 dependencies:
-  - gtdbtk=2.7
+  - gtdbtk=2.8.0

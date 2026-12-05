@@ -91,7 +91,29 @@
       "kind": "option",
       "takes_value": false,
       "argument": "",
-      "description": "Builds the NCBI, BacDive, and GTDB databases via API using their latest versions (replaces the"
+      "description": "Builds the NCBI, BacDive, and GTDB databases via API using their latest versions (replaces the default Zenodo packages). Note: This performs a full update and may take several hours. It does not download the taxdump: run setup afterwards"
+    },
+    {
+      "name": "--from-zenodo",
+      "aliases": [
+        "--from-zenodo"
+      ],
+      "section": "setup",
+      "kind": "option",
+      "takes_value": false,
+      "argument": "",
+      "description": "Only installs or updates the databases from the latest Zenodo packages of the registry (the TaxIDs must be normalized afterwards: run setup)"
+    },
+    {
+      "name": "--update-taxdump-file",
+      "aliases": [
+        "--update-taxdump-file"
+      ],
+      "section": "setup",
+      "kind": "option",
+      "takes_value": false,
+      "argument": "",
+      "description": "Only downloads the current NCBI taxdump and normalizes the NCBI TaxIDs of the NCBI and BacDive tables again (the taxdump changes every day)"
     },
     {
       "name": "--force-selection",
@@ -159,7 +181,7 @@
       "kind": "filter",
       "takes_value": true,
       "argument": "<acc>",
-      "description": "Accession with version (e.g., GCA_000005845.2): GCA_ with the genbank table (default), GCF_ with -s refseq; the others are left out, with a warning"
+      "description": "Accession with version (e.g., GCA_000005845.2). GenBank (GCA_) and RefSeq (GCF_) are different genomes: an accession of the other database is replaced by the one it is paired with (a GCF_ with -s genbank, a GCA_ with -s refseq); one without a pair is left out, with a warning"
     },
     {
       "name": "--accession-file",
@@ -183,7 +205,7 @@
       "kind": "filter",
       "takes_value": true,
       "argument": "<id>",
-      "description": "NCBI TaxID of any rank (e.g., 1239 selects every Bacillota genome)"
+      "description": "NCBI TaxID of any rank (e.g., 1239 selects every Bacillota genome); a strain or subspecies TaxID is replaced by its species"
     },
     {
       "name": "--taxid-file",
@@ -254,7 +276,18 @@
       "kind": "filter",
       "takes_value": true,
       "argument": "<type>",
-      "description": "isolate_genome or mag"
+      "description": "isolate_genome, mag or sag (single-cell genome); a genome that is both a mag and a sag is a sag"
+    },
+    {
+      "name": "--genome-origin",
+      "aliases": [
+        "--genome-origin"
+      ],
+      "section": "search-genomes",
+      "kind": "filter",
+      "takes_value": true,
+      "argument": "<origin>",
+      "description": "isolate, environmental or unclassified. environmental: a genome of an environmental sample (in general of an organism never cultivated), resolved as a mag or as a sag; unclassified: a sag that may come from a culture or from the environment (the NCBI notes do not say); isolate: the genome of an isolate"
     },
     {
       "name": "--gc",
@@ -668,7 +701,7 @@
       "kind": "option",
       "takes_value": true,
       "argument": "<ram>",
-      "description": "RAM of the job: 20gb, 20000mb or only the number in GB (default: 20gb; at least 4gb, and 8gb with download-wf)"
+      "description": "RAM of the job: 20gb, 20000mb or only the number in GB (default: 20gb, and"
     },
     {
       "name": "--cpus",
@@ -700,7 +733,7 @@
       "description": "GTDB taxonomy of the genomes",
       "usage": [
         "assign-taxonomy-gtdb.sh - Prokfinder module 7: GTDB taxonomy of the genomes",
-        "Usage: assign-taxonomy-gtdb.sh -l <accession_list> -g <gtdb_dir> -o <taxonomy_dir> [-i <clean_genomes_dir>]"
+        "Usage: assign-taxonomy-gtdb.sh -l <accession_list> -g <gtdb_dir> -o <taxonomy_dir> -m <genome_metadata.tsv>"
       ],
       "language": "bash"
     },
@@ -753,7 +786,7 @@
       "description": "NCBI reference database",
       "usage": [
         "download-reference-db-ncbi.sh - Prokfinder module 0.1: NCBI reference database",
-        "Usage: download-reference-db-ncbi.sh -o <ncbi_dir> [--assembly-source all|genbank|refseq] [--taxdump-dir <dir>]"
+        "Usage: download-reference-db-ncbi.sh -o <ncbi_dir> [--assembly-source all|genbank|refseq]"
       ],
       "language": "bash"
     },
@@ -804,6 +837,16 @@
       "usage": [
         "filter-low-quality-contigs-from-genomes.sh - Prokfinder module 3: contig filtering",
         "Usage: filter-low-quality-contigs-from-genomes.sh -l <accession_list> -i <raw_genomes_dir>"
+      ],
+      "language": "bash"
+    },
+    {
+      "file": "modules/normalize-ncbi-taxids.sh",
+      "step": "0.4",
+      "description": "NCBI taxdump and normalization of the NCBI TaxIDs",
+      "usage": [
+        "normalize-ncbi-taxids.sh - Prokfinder module 0.4: NCBI taxdump and normalization of the NCBI TaxIDs",
+        "Usage: normalize-ncbi-taxids.sh -o <refdb_dir> [--skip-download]"
       ],
       "language": "bash"
     },
@@ -1004,6 +1047,11 @@
       "usage": "Usage: pf_version_ge <version> <minimum>"
     },
     {
+      "name": "curl",
+      "summary": "curl with the system libraries: on the UFV cluster the modules put their own OpenSSL in LD_LIBRARY_PATH, and the system curl then fails with \"symbol lookup error: libk5crypto.so.3: undefined symbol: EVP_KDF_ctrl\". Every script that sources this file gets it (a function: it is used by the downloads of setup, the taxdump and the Zenodo packages).",
+      "usage": ""
+    },
+    {
       "name": "pf_citation",
       "summary": "Prints the DOIs (or the website) to cite for a component of versions.tsv, separated by \"; \" (CITATIONS.md has the full references; a new program or database gets a line here and in CITATIONS.md). Nothing for an unknown component.",
       "usage": "Usage: pf_citation <component>"
@@ -1054,6 +1102,26 @@
       "usage": ""
     },
     {
+      "name": "pf_ncbi_taxid_status_table",
+      "summary": "TaxID normalization (normalize-ncbi-taxids.sh): derived table next to each NCBI table, report and checkpoint",
+      "usage": ""
+    },
+    {
+      "name": "pf_ncbi_taxid_report",
+      "summary": "",
+      "usage": ""
+    },
+    {
+      "name": "pf_taxid_marker",
+      "summary": "",
+      "usage": ""
+    },
+    {
+      "name": "pf_taxid_marker_value",
+      "summary": "Prints the value of the first \"<key>=<value>\" line of the TaxID normalization checkpoint (nothing if there is none)",
+      "usage": "Usage: pf_taxid_marker_value <ncbi_dir> <key>"
+    },
+    {
       "name": "pf_bacdive_brute_dir",
       "summary": "BacDive (<bacdive_dir> = .../REFERENCE-METADATA/BACDIVE)",
       "usage": ""
@@ -1072,6 +1140,26 @@
       "name": "pf_bacdive_species_table",
       "summary": "",
       "usage": ""
+    },
+    {
+      "name": "pf_bacdive_taxid_status_table",
+      "summary": "",
+      "usage": ""
+    },
+    {
+      "name": "pf_bacdive_classes",
+      "summary": "Prints the classes of a trait divided in classes (nothing if the trait is not one of them)",
+      "usage": "Usage: pf_bacdive_classes <trait>"
+    },
+    {
+      "name": "pf_bacdive_class_spec",
+      "summary": "Prints \"<trait>:<class>,<class>\" for every trait divided in classes, separated by spaces (for the awk programs)",
+      "usage": ""
+    },
+    {
+      "name": "pf_bacdive_aggregate_species",
+      "summary": "Merges the strains of a BacDive strain table by the CURRENT NCBI TaxID of the species: the table of the species used by the genome search. A strain counts once in each species it is linked to (its ncbi_tax_id holds several TaxIDs joined with \";\"). Only TaxIDs whose UPDATED_RANK is species are kept (strains linked above species say nothing about a species and are ignored). Numeric traits and *_delta: mean of the strains that have a value; *_range_min and *_range_max: lowest and highest; class columns: mean of the shares of the strains that have data for the trait. <status_table> is bacdive-taxid-status.tsv (first column = the TaxID of the strain table; columns UPDATED_TAXID, UPDATED_RANK and UPDATED_ORGANISM_NAME, found by name). Output columns: ncbi_tax_id, species (the scientific name of the current TaxID), bacdive_strains and the columns of the strain table except bacdive_id, ncbi_tax_id and species.",
+      "usage": "Usage: pf_bacdive_aggregate_species <strain_table> <status_table> <output_table>"
     },
     {
       "name": "pf_gtdb_prefix",
@@ -1114,6 +1202,11 @@
       "usage": "Usage: pf_registry_package <registry> <DB> <format>"
     },
     {
+      "name": "pf_registry_formats",
+      "summary": "Prints the table formats of the packages of a database in the registry, in increasing order and separated by commas (nothing if there is none)",
+      "usage": "Usage: pf_registry_formats <registry> <DB>"
+    },
+    {
       "name": "pf_refdb_from_package",
       "summary": "Returns 0 if <db_dir> was installed from a Zenodo package (so it has no raw files to rebuild the tables from)",
       "usage": "Usage: pf_refdb_from_package <db_dir>"
@@ -1145,9 +1238,9 @@
     }
   ],
   "reference_database_formats": {
-    "NCBI": 3,
-    "BACDIVE": 3,
-    "GTDB": 4
+    "NCBI": 6,
+    "BACDIVE": 5,
+    "GTDB": 5
   },
   "dependencies": {
     "search": [
@@ -1161,7 +1254,7 @@
       },
       {
         "program": "taxonkit",
-        "install": "conda install -c bioconda taxonkit (used by setup)"
+        "install": "conda install -c bioconda taxonkit (used by search-genomes to convert taxon names to TaxIDs)"
       }
     ],
     "download-wf": [

@@ -38,12 +38,13 @@ fake_env() {
     REFDB="$1/refdb"
 }
 
-# Runs search-genomes (the genomes of the fixture) and download-wf with 2 CPUs and 4 GB, writing to <results>
+# Runs search-genomes (the genomes of the fixture) and download-wf with 2 CPUs and 23 GB (the minimum of the
+# GTDB-Tk ANI), writing to <results>
 # Usage: run_wf <results> [download-wf options...]
 run_wf() {
     local RESULTS="$1"
     shift
-    bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o "${RESULTS}" -p 2 --memory 4 search-genomes -a "${ACCESSIONS}" \
+    bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o "${RESULTS}" -p 2 --memory 23 search-genomes -a "${ACCESSIONS}" \
         download-wf "$@"
 }
 
@@ -121,7 +122,7 @@ assert_value() {
     assert_value "${FINAL}/versions.tsv" busco VERSION "BUSCO 6.1.0"
     assert_value "${FINAL}/versions.tsv" gtdbtk VERSION "gtdbtk: version 2.7.2 Copyright 2017 Pierre-Alain Chaumeil, Aaron Mussig and Donovan Parks"
     assert_value "${FINAL}/versions.tsv" skder VERSION "skDER v1.3.6"
-    assert_value "${FINAL}/versions.tsv" GTDB VERSION "v232 2026-10-24 09:31:51 (format 4)"
+    assert_value "${FINAL}/versions.tsv" GTDB VERSION "v232 2026-11-28 16:57:11 (format 5)"
     assert_value "${FINAL}/versions.tsv" gtdbtk-reference VERSION r232
     assert_value "${FINAL}/versions.tsv" checkm2-database VERSION checkm2-fake.dmnd
     assert_value "${FINAL}/versions.tsv" busco-lineages VERSION "archaea_odb12,bacteria_odb12"
@@ -129,7 +130,7 @@ assert_value() {
     assert_value "${FINAL}/parameters.tsv" --derep-ani VALUE 99.5
     assert_value "${FINAL}/parameters.tsv" --max-n-bases VALUE 100000
     assert_value "${FINAL}/parameters.tsv" --threads VALUE 2
-    assert_value "${FINAL}/parameters.tsv" --memory VALUE 4gb
+    assert_value "${FINAL}/parameters.tsv" --memory VALUE 23gb
     assert_value "${FINAL}/parameters.tsv" selected_genomes VALUE 7
 }
 
@@ -206,6 +207,33 @@ assert_value() {
     run cat "${BASE}/OUTPUT/GENOME-TAXONOMY/GTDBTK-RESULTS/gtdbtk-ani-cache.tsv"
     assert_output_contains "${NOT_IN_GTDB}"
     refute_output_contains "${HB8}"
+}
+
+@test "download-wf: GTDB is matched by the exact GenBank accession: a GCF with its pair and a GCA both match; a RefSeq row of a pair NCBI says is different is ignored, with a warning" {
+    local M="$(metadata "${BASE}")" T="${BASE}/OUTPUT/GENOME-TAXONOMY/taxonomy-classification.tsv"
+    # HB8 is the GenBank accession of GTDB's RS_GCF_000091545.1 (pair confirmed), the archaeon is a GB_ row
+    assert_value "${T}" "${HB8}" GTDB_TABLE_MATCH EXACT
+    assert_value "${T}" "${HB8}" GTDB_TABLE_ACCESSION GCF_000091545.1
+    assert_value "${T}" "${UNNAMED_ARCHAEON}" GTDB_TABLE_MATCH EXACT
+    assert_value "${T}" "${UNNAMED_ARCHAEON}" GTDB_TABLE_ACCESSION "${UNNAMED_ARCHAEON}"
+    # NCBI says that the GenBank and the RefSeq assemblies of HB8 are different: GTDB's RS_ row is not its classification
+    cp -r "${REFDB}" pair-refdb
+    local TABLE="pair-refdb/NCBI/BACTERIA-NCBI-METADATA/genbank-metadata.tsv"
+    awk -F'\t' -v OFS='\t' -v a="${HB8}" '
+        NR == 1 { for (i = 1; i <= NF; i++) { if ($i == "ASSEMBLY_PAIRED_ASSEMBLY_REFSEQ_GENBANK_ARE_DIFFERENT") d = i; if ($i == "NCBI_REFSEQ_ASSEMBLY_ACCESSION") p = i } print; next }
+        $1 == a { $d = "true"; $p = "NULL" }
+        { print }' "${TABLE}" > "${TABLE}.new"
+    mv "${TABLE}.new" "${TABLE}"
+    { cat "${PF_TESTS}/data/fake-programs/gtdbtk-ani-closest.tsv"
+      printf '%s\tGCF_000091545.1\t97.50\t0.850\td__Bacteria;p__Deinococcota;c__Deinococci;o__Deinococcales;f__Thermaceae;g__Thermus;s__Thermus thermophilus\tTrue\n' "${HB8}"
+    } > ani-closest.tsv
+    REFDB="pair-refdb"
+    PF_FAKE_ANI_CLOSEST="${BATS_TEST_TMPDIR}/ani-closest.tsv" run run_wf pair-results
+    assert_success
+    assert_output_contains "${HB8}: GTDB lists RS_GCF_000091545.1, but NCBI says that the GenBank and the RefSeq assemblies are different"
+    M="$(metadata pair-results)"
+    assert_value "${M}" "${HB8}" GTDB_CLASSIFICATION_METHOD GTDBTK_ANI
+    assert_value "${M}" "${HB27}" GTDB_CLASSIFICATION_METHOD GTDB_TABLE
 }
 
 @test "download-wf: hierarchy by GTDB species and skDER inside each species (ANI 98.66 < 99.5: both kept)" {
@@ -502,14 +530,25 @@ assert_value() {
 }
 
 @test "--memory below 18 GB: CheckM2 runs with --lowmem and a warning; with 18 GB, in its normal mode" {
-    run cat "${BATS_FILE_TMPDIR}/base.log"
+    # (HB8 is in the GTDB tables, so the GTDB-Tk ANI, which needs 23 GB, does not run)
+    run bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o lowmem -p 2 --memory 4 search-genomes -a "${HB8}" download-wf
+    assert_success
     assert_output_contains "it runs with --lowmem, which may take longer"
-    run count_calls '^checkm2 predict .*--lowmem' "${BATS_FILE_TMPDIR}/fake-calls.log"
+    run count_calls '^checkm2 predict .*--lowmem'
     assert_output_equals "1"
     run bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o results -p 2 --memory 18 search-genomes -a "${HB8}" download-wf
     assert_success
     refute_output_contains "--lowmem"
     run count_calls '^checkm2 predict .*--lowmem'
+    assert_output_equals "1"   # (still the call of the first run: the log is shared by both)
+}
+
+@test "--memory below 23 GB: the GTDB-Tk ANI stops with a clear error before running (it has no low-memory mode)" {
+    # (a genome of the GTDB tables does not need the ANI, so only one that is not in them is affected)
+    run bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o results -p 2 --memory 20 search-genomes -a "${NOT_IN_GTDB}" download-wf
+    assert_failure
+    assert_output_contains "gtdbtk ani_rep needs at least 23 GB of RAM and --memory is 20 GB"
+    run count_calls '^gtdbtk ani_rep'
     assert_output_equals "0"
 }
 

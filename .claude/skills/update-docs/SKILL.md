@@ -30,10 +30,10 @@ If a table written by `setup` changed (columns, values, NULL rule): increase `PF
 `lib/common.sh`, make sure the module rebuilds the table from the raw files, and add a `Changed` line with the new
 format number. The Zenodo packages of that database must be rebuilt.
 
-## 4. README.md (Portuguese)
+## 4. README.md (English)
 
 Update the sections that describe what changed: options tables, steps of `download-wf`, output structure,
-dependencies, re-execution. Keep the README in Portuguese and the help/log messages in English.
+dependencies, re-execution. Keep the README and the help/log messages in English, and write commands as `prokfinder ...`.
 
 ## 5. CLAUDE.md
 

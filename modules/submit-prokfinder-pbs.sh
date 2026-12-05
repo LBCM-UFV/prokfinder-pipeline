@@ -44,7 +44,7 @@ usage() {
 Usage:
   $(basename "$0") [--queue <q>] [--mem <ram>] [--cpus <n>] [--walltime <HH:MM:SS>] [--dry-run] -- <arguments>
   $(basename "$0") --test [--dry-run]
-  (usually called through: main-prokfinder.sh run-on-cluster [options] <sub-commands>)
+  (usually called through: prokfinder run-on-cluster [options] <sub-commands>)
 
 Writes a PBS submission script that loads the cluster modules (${PROKFINDER_PBS_MODULES}, and ${PROKFINDER_PBS_OPTIONAL_MODULES}
 if available; only ${PROKFINDER_PBS_SEARCH_MODULES} when download-wf is not run) and runs Prokfinder, and submits it
@@ -52,9 +52,10 @@ with qsub.
 
 Options:
   --queue <queue>            Submission queue: roteamento (default), qtime or high_mem
-  --mem <ram>                RAM of the job: 20gb, 20000mb or only the number in GB (default: 20gb; at least
-                             ${MIN_MEM_GB}gb, and ${MIN_MEM_GB_DOWNLOAD}gb with download-wf; below ${PF_CHECKM2_MIN_MEMORY_GB}gb CheckM2 runs
-                             with --lowmem, slower); Prokfinder uses it unless --memory is given
+  --mem <ram>                RAM of the job: 20gb, 20000mb or only the number in GB (default: 20gb, and
+                             ${PF_GTDBTK_ANI_MIN_MEMORY_GB}gb with download-wf; at least ${MIN_MEM_GB}gb, and ${PF_GTDBTK_ANI_MIN_MEMORY_GB}gb with download-wf, whose GTDB-Tk ANI has no
+                             low-memory mode; below ${PF_CHECKM2_MIN_MEMORY_GB}gb CheckM2 runs with --lowmem, slower); Prokfinder
+                             uses it unless --memory is given
   --cpus <n>                 CPUs of the job (default: 20; at least ${MIN_CPUS}); Prokfinder uses all of them unless -p
                              is given (-p and --memory cannot be larger than the job)
   --walltime <HH:MM:SS>      Maximum run time of the job (default: 2160:00:00; 72:00:00 with qtime)
@@ -75,18 +76,19 @@ EOF
 
 pbs_error() {
     log "error" "$1"
-    echo "Use main-prokfinder.sh run-on-cluster -h to see the options." >&2
+    echo "Use prokfinder run-on-cluster -h to see the options." >&2
     exit 1
 }
 
 TEST=0
 DRY_RUN=0
+MEM_GIVEN=0
 MAIN_ARGS=()
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --queue)    PROKFINDER_PBS_QUEUE="$2"; shift 2 ;;
-        --mem)      PROKFINDER_PBS_MEM="$2"; shift 2 ;;
+        --mem)      PROKFINDER_PBS_MEM="$2"; MEM_GIVEN=1; shift 2 ;;
         --cpus)     PROKFINDER_PBS_PPN="$2"; shift 2 ;;
         --walltime) PROKFINDER_PBS_WALLTIME="$2"; shift 2 ;;
         --test)     TEST=1; shift ;;
@@ -107,6 +109,15 @@ if [[ "${TEST}" -eq 1 ]]; then
     PROKFINDER_PBS_MEM=2gb
     PROKFINDER_PBS_WALLTIME="01:00:00"
     PROKFINDER_PBS_JOB_NAME="prokfinder_test"
+fi
+
+# download-wf needs more RAM than the default (the GTDB-Tk ANI, PF_GTDBTK_ANI_MIN_MEMORY_GB): without --mem, the job asks
+# for that minimum instead of stopping
+if [[ "${TEST}" -eq 0 && "${MEM_GIVEN}" -eq 0 ]]; then
+    for ARG in ${MAIN_ARGS[@]+"${MAIN_ARGS[@]}"}; do
+        [[ "${ARG}" != "download-wf" ]] || PROKFINDER_PBS_MEM="${PF_GTDBTK_ANI_MIN_MEMORY_GB}gb"
+    done
+    unset ARG
 fi
 
 if [[ -z "${PROKFINDER_PBS_WALLTIME}" ]]; then
@@ -200,6 +211,10 @@ if [[ "${TEST}" -eq 0 ]]; then
     [[ "${USES_DOWNLOAD}" -eq 0 ]] || MIN_MEM="${MIN_MEM_GB_DOWNLOAD}"
     (( PROKFINDER_PBS_PPN >= MIN_CPUS )) || pbs_error "--cpus must be at least ${MIN_CPUS} (asked: ${PROKFINDER_PBS_PPN})."
     (( MEM_MB >= MIN_MEM * 1024 )) || pbs_error "--mem must be at least ${MIN_MEM}gb$([[ "${USES_DOWNLOAD}" -eq 1 ]] && echo " for download-wf (CheckM2, even in its low-memory mode)") (asked: ${PROKFINDER_PBS_MEM})."
+    # gtdbtk ani_rep has no low-memory mode: a job with less RAM is killed by PBS in the middle of the taxonomy step
+    if [[ "${USES_DOWNLOAD}" -eq 1 ]] && (( MEM_MB < PF_GTDBTK_ANI_MIN_MEMORY_GB * 1024 )); then
+        pbs_error "--mem must be at least ${PF_GTDBTK_ANI_MIN_MEMORY_GB}gb for download-wf (the GTDB-Tk ANI classification used 22 GB and was killed by PBS with 18 GB; asked: ${PROKFINDER_PBS_MEM}). Use, for example: run-on-cluster --mem 23gb"
+    fi
     if [[ "${USES_DOWNLOAD}" -eq 1 ]] && (( MEM_MB < PF_CHECKM2_MIN_MEMORY_GB * 1024 )); then
         log "warning" "CheckM2 needs about ${PF_CHECKM2_MIN_MEMORY_GB}gb of RAM and the job asks for ${PROKFINDER_PBS_MEM}: it will run with --lowmem, which may take longer."
     fi
@@ -236,6 +251,18 @@ STAMP="$(date +%Y%m%d_%H%M%S)"
 PBS_FILE="${JOBS_DIR}/${PROKFINDER_PBS_JOB_NAME}_${STAMP}.pbs"
 JOB_LOG="${JOBS_DIR}/${PROKFINDER_PBS_JOB_NAME}_${STAMP}.log"
 
+# A "prokfinder" environment module loaded at submission (shared installation of the laboratory, e.g., prokfinder/0.5.0):
+# the job loads the same module; otherwise it uses the bin/ folder of this installation
+PROKFINDER_LOADED_MODULE=""
+IFS=':' read -ra LOADED_MODULES <<< "${LOADEDMODULES:-}"
+for LOADED in ${LOADED_MODULES[@]+"${LOADED_MODULES[@]}"}; do
+    if [[ "${LOADED}" == "prokfinder" || "${LOADED}" == prokfinder/* ]]; then
+        PROKFINDER_LOADED_MODULE="${LOADED}"
+        break
+    fi
+done
+unset LOADED LOADED_MODULES
+
 # Program settings of the current environment that are copied into the job, if set
 # (NCBI_API_KEY is passed by qsub at submission and never written to the .pbs file)
 EXPORT_VARS=(CHECKM2DB GTDBTK_DATA_PATH)
@@ -253,7 +280,7 @@ EXPORT_VARS=(CHECKM2DB GTDBTK_DATA_PATH)
 #PBS -o ${JOB_LOG}
 
 # Written by Prokfinder (modules/submit-prokfinder-pbs.sh) on $(date +"%Y-%m-%d %H:%M:%S")
-# Resources: change them with the options of "main-prokfinder.sh run-on-cluster" (--queue, --cpus, --mem, --walltime)
+# Resources: change them with the options of "prokfinder run-on-cluster" (--queue, --cpus, --mem, --walltime)
 
 # Change to the folder from where the job was submitted
 cd "\${PBS_O_WORKDIR}" || exit 1
@@ -275,6 +302,16 @@ EOF
     echo
 
     if [[ "${TEST}" -eq 0 ]]; then
+        # The "prokfinder" command: the module of a shared installation when it was loaded at submission, otherwise
+        # the bin/ folder of this installation (a job does not read ~/.bashrc, so the PATH of the terminal is not there)
+        echo "# The prokfinder command"
+        if [[ -n "${PROKFINDER_LOADED_MODULE}" ]]; then
+            echo "module load ${PROKFINDER_LOADED_MODULE} || { echo \"ERROR: could not load the module ${PROKFINDER_LOADED_MODULE}\" >&2; exit 1; }"
+        else
+            printf 'export PATH=%q:"${PATH}"\n' "${PROKFINDER_ROOT}/bin"
+        fi
+        echo 'command -v prokfinder >/dev/null 2>&1 || { echo "ERROR: prokfinder was not found in the job (PATH=${PATH})" >&2; exit 1; }'
+        echo
         echo "# Program settings of the submission environment"
         for VAR in "${EXPORT_VARS[@]}"; do
             if [[ -n "${!VAR:-}" ]]; then
@@ -335,7 +372,7 @@ exit "${STATUS}"
 EOF
     else
         echo "# Prokfinder run"
-        printf 'bash %q' "${PROKFINDER_ROOT}/main-prokfinder.sh"
+        printf 'prokfinder'
         printf ' %q' "${MAIN_ARGS[@]}"
         echo
         cat << 'EOF'

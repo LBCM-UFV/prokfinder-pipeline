@@ -10,6 +10,11 @@
 #     phylum of Thermus), Thermotoga maritima MSB8 (thermophilic bacterium outside Thermus) and Methanocaldococcus
 #     jannaschii DSM 2661 (thermophilic archaeon outside Pyrococcus). Species with many BacDive strains (e.g.,
 #     Escherichia coli) are avoided: every strain of a species is needed to rebuild its BacDive row
+#   - single-cell genomes: Prochlorococcus sp. W4 GCA_000291785.1 (derived from single cell and from metagenome: a sag
+#     with the origin environmental) and the actinobacterium SCGC AAA023-J06 GCA_000372265.1 (derived from single cell
+#     only: a sag with the origin unclassified)
+#   - Chlamydia pneumoniae AR39 GCA_000091085.2 / GCF_000091085.2: NCBI says that its GenBank and RefSeq assemblies are
+#     different (ASSEMBLY_PAIRED_ASSEMBLY_REFSEQ_GENBANK_ARE_DIFFERENT is true), so neither has a pair
 # The GenBank and RefSeq assemblies of the same genome (same accession number) are both kept.
 #
 # Output (same layout as the reference database folder):
@@ -32,7 +37,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../../lib/common.sh"
 
 GENERA="Thermus Pyrococcus"
-EXTRA_ACCESSIONS="GCA_964347835.1 GCA_000008565.1 GCA_000008545.1 GCA_000091665.1"
+EXTRA_ACCESSIONS="GCA_964347835.1 GCA_000008565.1 GCA_000008545.1 GCA_000091665.1 GCA_000291785.1 GCA_000372265.1 GCA_000091085.2"
 
 usage() {
     awk 'NR > 2 && /^#/ { sub(/^# ?/, ""); print; next } NR > 2 { exit }' "${BASH_SOURCE[0]}"
@@ -79,8 +84,9 @@ log "message" "Selecting the genomes (GTDB and NCBI genera: ${GENERA}; extra: ${
             'FNR > 1 && index(genera, " " $c " ") { print $1 }' "${TABLE}"
         for SOURCE in genbank refseq; do
             TABLE="$(pf_ncbi_metadata_table "${REFDB}/NCBI" "${DOMAIN}" "${SOURCE}")"
-            awk -F'\t' -v genera=" ${GENERA} " -v c="$(require_column "${TABLE}" NCBI_GENUS)" \
-                'FNR > 1 && index(genera, " " $c " ") { print $1 }' "${TABLE}"
+            # (the NCBI tables have no lineage columns: the genus is the first word of the organism name)
+            awk -F'\t' -v genera=" ${GENERA} " -v c="$(require_column "${TABLE}" ORGANISM_NAME)" \
+                'FNR > 1 { split($c, w, " ") } FNR > 1 && index(genera, " " w[1] " ") { print $1 }' "${TABLE}"
         done
     done
     printf '%s\n' ${EXTRA_ACCESSIONS}
@@ -106,31 +112,39 @@ for DOMAIN in "${PF_DOMAINS[@]}"; do
         "${NUMS}" "$(pf_ncbi_fetch_file "${REFDB}/NCBI" "${DOMAIN}")" > "${FETCH}"
 done
 
-# TaxIDs of the genomes: the organism, its strain and species link BacDive (.link); every rank goes to the taxdump
-# (.ncbi)
-for KIND in link ncbi; do
-    for DOMAIN in "${PF_DOMAINS[@]}"; do
-        for SOURCE in genbank refseq; do
-            SLICE="$(pf_ncbi_metadata_table "${FIX}/NCBI" "${DOMAIN}" "${SOURCE}")"
-            awk -F'\t' -v kind="${KIND}" 'NR == 1 {
-                    for (i = 1; i <= NF; i++)
-                        if ($i ~ /^(ORGANISM_TAXONOMIC_ID|NCBI_SPECIES_TAXID|NCBI_STRAIN_TAXID)$/ || (kind == "ncbi" && $i ~ /^NCBI_.*_TAXID$/)) c[i] = 1
-                    next
-                }
-                { for (i in c) if ($i ~ /^[0-9]+$/) print $i }' "${SLICE}"
-        done
-    done | LC_ALL=C sort -u > "${TAXIDS}.${KIND}"
-done
+# TaxIDs of the genomes, read from the normalization of the complete database (<source>-taxid-status.tsv): the species of
+# the genomes (UPDATED_TAXID) link BacDive (.link); the taxdump gets the original TaxID too, and the ancestors (.ncbi)
+[[ -f "$(pf_taxid_marker "${REFDB}/NCBI")" ]] || die "The TaxIDs of ${REFDB} are not normalized: run main-prokfinder.sh setup first."
+for DOMAIN in "${PF_DOMAINS[@]}"; do
+    for SOURCE in genbank refseq; do
+        awk -F'\t' 'NR == FNR { keep[$1] = 1; next }
+            FNR > 1 { a = $1; sub(/^GC[AF]_/, "", a) }
+            FNR > 1 && (a in keep) { print $2; print $4 }' \
+            "${NUMS}" "$(pf_ncbi_taxid_status_table "${REFDB}/NCBI" "${DOMAIN}" "${SOURCE}")"
+    done
+done | awk '$0 ~ /^[0-9]+$/' | LC_ALL=C sort -u > "${TAXIDS}.ncbi"
+for DOMAIN in "${PF_DOMAINS[@]}"; do
+    for SOURCE in genbank refseq; do
+        awk -F'\t' 'NR == FNR { keep[$1] = 1; next }
+            FNR > 1 { a = $1; sub(/^GC[AF]_/, "", a) }
+            FNR > 1 && (a in keep) { print $4 }' \
+            "${NUMS}" "$(pf_ncbi_taxid_status_table "${REFDB}/NCBI" "${DOMAIN}" "${SOURCE}")"
+    done
+done | awk '$0 ~ /^[0-9]+$/' | LC_ALL=C sort -u > "${TAXIDS}.link"
 
 log "message" "BacDive tables..."
 mkdir -p "${FIX}/BACDIVE/BACDIVE-FORMATTED-TSV"
-# Strains (bacdive_id) with one of the TaxIDs of the genomes, and every TaxID of these strains (taxdump). The species
-# table keeps only the TaxIDs of the genomes: every strain of these TaxIDs is in the fixture, so their rows are the
-# same in the complete and in the rebuilt table (a rebuilt table also has partial rows of the other TaxIDs of the
-# strains)
+# Strains (bacdive_id) with a TaxID whose current species is the species of one of the genomes (the status table of
+# BacDive of the complete database maps each TaxID to its current one), and every TaxID of these strains (taxdump).
+# Every strain of these species is in the fixture, so the species table that the normalization makes from the fixture
+# has the same rows as the complete one for these species. The tables of the species are not copied: the
+# normalization (3b) writes them.
 awk -F'\t' 'NR == FNR { t[$1] = 1; next }
-    FNR > 1 { n = split($2, x, ";"); for (i = 1; i <= n; i++) if (x[i] in t) { print $1; next } }' \
-    "${TAXIDS}.link" "$(pf_bacdive_table "${REFDB}/BACDIVE")" | LC_ALL=C sort -u > "${WORK}/bacdive-ids.txt"
+    FILENAME == status { if (FNR > 1 && ($3 in t)) cur[$1] = 1; next }
+    FNR > 1 { n = split($2, x, ";"); for (i = 1; i <= n; i++) if (x[i] in cur) { print $1; next } }' \
+    status="$(pf_bacdive_taxid_status_table "${REFDB}/BACDIVE")" \
+    "${TAXIDS}.link" "$(pf_bacdive_taxid_status_table "${REFDB}/BACDIVE")" "$(pf_bacdive_table "${REFDB}/BACDIVE")" \
+    | LC_ALL=C sort -u > "${WORK}/bacdive-ids.txt"
 awk -F'\t' 'NR == FNR { b[$1] = 1; next }
     FNR > 1 && ($1 in b) { n = split($2, x, ";"); for (i = 1; i <= n; i++) print x[i] }' \
     "${WORK}/bacdive-ids.txt" "$(pf_bacdive_table "${REFDB}/BACDIVE")" | LC_ALL=C sort -u > "${TAXIDS}.bacdive"
@@ -139,9 +153,7 @@ for TABLE in "$(pf_bacdive_table "${REFDB}/BACDIVE")" "$(pf_bacdive_strain_table
     awk -F'\t' 'NR == FNR { b[$1] = 1; next } FNR == 1 || ($1 in b)' "${WORK}/bacdive-ids.txt" "${TABLE}" \
         > "${FIX}/BACDIVE/BACDIVE-FORMATTED-TSV/$(basename "${TABLE}")"
 done
-awk -F'\t' 'NR == FNR { t[$1] = 1; next } FNR == 1 || ($1 in t)' "${TAXIDS}.link" \
-    "$(pf_bacdive_species_table "${REFDB}/BACDIVE")" > "$(pf_bacdive_species_table "${FIX}/BACDIVE")"
-log "message" "  $(wc -l < "${WORK}/bacdive-ids.txt") strains, $(count_records "$(pf_bacdive_species_table "${FIX}/BACDIVE")") TaxIDs"
+log "message" "  $(wc -l < "${WORK}/bacdive-ids.txt") strains"
 
 log "message" "GTDB tables..."
 mkdir -p "${FIX}/GTDB"
@@ -232,6 +244,18 @@ cp "$(pf_gtdb_version_file "${REFDB}/GTDB")" "${RAW}/GTDB/"
 for DB in NCBI BACDIVE GTDB; do
     cp "$(pf_completed_marker "${FIX}/${DB}")" "$(pf_completed_marker "${RAW}/${DB}")"
 done
+
+############ 3b. NORMALIZATION OF THE TAXIDS (refdb) ################
+#   The fixture is ready to use: it has its mini taxdump and the TaxID status tables. The date of the checkpoint is
+#   far in the future so that the tests never get the warning of a normalization of a previous day.
+
+log "message" "Normalizing the NCBI TaxIDs of the fixture..."
+cp -r "${TAXDUMP_OUT}" "$(pf_ncbi_taxdump_dir "${FIX}/NCBI")"
+# (the date of the taxdump is a fixed one, so the status tables do not change every time)
+echo "2026-10-01" > "$(pf_ncbi_taxdump_dir "${FIX}/NCBI")/taxdump-date.txt"
+bash "${SCRIPT_DIR}/../../modules/normalize-ncbi-taxids.sh" -o "${FIX}" --skip-download
+rm -f "${FIX}"/NCBI/*.log "${FIX}/.taxdump.lock"
+sed -i 's/^date=.*/date=2099-12-31/' "$(pf_taxid_marker "${FIX}/NCBI")"
 
 ############ 4. SUMMARY ################
 

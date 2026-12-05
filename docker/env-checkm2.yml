@@ -1,6 +1,9 @@
-# CheckM2 (its own environment; the database is mounted at run time: CHECKM2DB)
+# CheckM2 (its own environment; the database is mounted at run time: CHECKM2DB). Input of docker/make-lockfiles.sh.
+# TensorFlow 2.17.0 is pinned: checkm2 1.1.0 accepts >=2.17,<2.20, but the solver chose 2.18.0 and that build died with
+# "Illegal instruction" on a UFV cluster node without AVX (c12; 29/11/2026). 2.17.0 is the build of the cluster module
 channels:
   - conda-forge
   - bioconda
 dependencies:
-  - checkm2=1.1
+  - checkm2=1.1.0
+  - tensorflow=2.17.0

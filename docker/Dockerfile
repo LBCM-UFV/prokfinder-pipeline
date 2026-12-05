@@ -18,17 +18,19 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 USER $MAMBA_USER
-COPY --chown=$MAMBA_USER:$MAMBA_USER docker/env-*.yml /tmp/envs/
-RUN micromamba install -y -n base -f /tmp/envs/env-prokfinder.yml \
-    && micromamba create -y -n checkm2 -f /tmp/envs/env-checkm2.yml \
-    && micromamba create -y -n busco -f /tmp/envs/env-busco.yml \
+# The lockfiles (docker/lock/<name>.linux-64.lock) are what is installed, so every build has the same packages; they are
+# solved from docker/env-*.yml by docker/make-lockfiles.sh
+COPY --chown=$MAMBA_USER:$MAMBA_USER docker/lock/*.lock /tmp/locks/
+RUN micromamba install -y -n base -f /tmp/locks/prokfinder.linux-64.lock \
+    && micromamba create -y -n checkm2 -f /tmp/locks/checkm2.linux-64.lock \
+    && micromamba create -y -n busco -f /tmp/locks/busco.linux-64.lock \
     && micromamba clean -a -y
 
 # GTDB-Tk is optional (ANI of the genomes that are not in the GTDB tables, and the tree with download-wf
 # --use-gtdbtk-tree; its reference package is mounted at run time)
 ARG WITH_GTDBTK=1
 RUN if [ "${WITH_GTDBTK}" = "1" ]; then \
-        micromamba create -y -n gtdbtk -f /tmp/envs/env-gtdbtk.yml && micromamba clean -a -y; \
+        micromamba create -y -n gtdbtk -f /tmp/locks/gtdbtk.linux-64.lock && micromamba clean -a -y; \
     fi
 
 USER root
@@ -45,6 +47,7 @@ RUN set -e; for TOOL_ENV in checkm2 busco gtdbtk; do \
 COPY . /opt/prokfinder
 RUN chmod 755 /opt/prokfinder/main-prokfinder.sh /opt/prokfinder/modules/*.sh /opt/prokfinder/modules/*.py \
         /opt/prokfinder/modules/plot-statistics.R \
+    && ln -s /opt/prokfinder/main-prokfinder.sh /usr/local/bin/prokfinder \
     && mkdir -p /home/prokfinder/prokfinder-refdb && chmod -R 777 /home/prokfinder
 
 # HOME holds the default reference databases folder ($HOME/prokfinder-refdb), mounted from the host
@@ -52,5 +55,5 @@ ENV HOME=/home/prokfinder \
     PATH=/opt/prokfinder:/opt/conda/bin:${PATH}
 WORKDIR /work
 
-ENTRYPOINT ["/usr/local/bin/_entrypoint.sh", "main-prokfinder.sh"]
+ENTRYPOINT ["/usr/local/bin/_entrypoint.sh", "prokfinder"]
 CMD ["--help"]

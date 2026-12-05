@@ -35,13 +35,32 @@ pbs_file() {
     refute_output_contains "checkm2"
     # The job runs the same command line without run-on-cluster and its options, with -p and --memory equal to
     # the resources of the job
-    run awk '/^bash .*main-prokfinder.sh/' "${PBS}"
-    assert_output_equals "bash ${PF_MAIN} --refdb-dir refdb -o results search-genomes --gtdb-taxon g__Thermus AND -i hot\\ spring -p 4 --memory 8gb"
+    run awk '/^prokfinder /' "${PBS}"
+    assert_output_equals "prokfinder --refdb-dir refdb -o results search-genomes --gtdb-taxon g__Thermus AND -i hot\\ spring -p 4 --memory 8gb"
 }
 
 
+@test "--dry-run: the job puts the bin/ folder of the installation in the PATH and checks the prokfinder command" {
+    run env -u LOADEDMODULES bash "${PF_MAIN}" --refdb-dir refdb -o results run-on-cluster --dry-run \
+        search-genomes --gtdb-taxon g__Thermus
+    assert_success
+    run cat "$(pbs_file results)"
+    assert_output_contains "export PATH=${PF_ROOT}/bin:\"\${PATH}\""
+    assert_output_contains "command -v prokfinder"
+    refute_output_contains "module load prokfinder"
+}
+
+@test "--dry-run: a prokfinder module loaded at submission is loaded by the job instead of the PATH" {
+    run env LOADEDMODULES="seqkit/2.14.0:prokfinder/0.5.0" bash "${PF_MAIN}" --refdb-dir refdb -o results \
+        run-on-cluster --dry-run search-genomes --gtdb-taxon g__Thermus
+    assert_success
+    run cat "$(pbs_file results)"
+    assert_output_contains "module load prokfinder/0.5.0"
+    refute_output_contains "export PATH="
+}
+
 @test "--dry-run of download-wf loads the modules of the analysis programs" {
-    run bash "${PF_MAIN}" --refdb-dir refdb -o results run-on-cluster --dry-run --cpus 8 --mem 16gb \
+    run bash "${PF_MAIN}" --refdb-dir refdb -o results run-on-cluster --dry-run --cpus 8 --mem 23gb \
         search-genomes --gtdb-taxon g__Thermus download-wf --skip-busco
     assert_success
     run cat "$(pbs_file results)"
@@ -50,11 +69,11 @@ pbs_file() {
 }
 
 @test "setup --from-source over installed databases is confirmed before the job is written" {
-    run_on_terminal y --refdb-dir refdb -o results run-on-cluster --dry-run setup --from-source search-genomes --gtdb-taxon g__Thermus
+    run_on_terminal y --refdb-dir refdb -o results run-on-cluster --dry-run setup --from-source
     assert_success
     assert_output_contains "Continue? [y/N]"
-    run awk '/^bash .*main-prokfinder.sh/' "$(pbs_file results)"
-    assert_output_contains "setup --from-source search-genomes --gtdb-taxon g__Thermus"
+    run awk '/^prokfinder /' "$(pbs_file results)"
+    assert_output_contains "setup --from-source"
 }
 
 @test "setup --from-source over installed databases: no job is written when the answer is not y" {
@@ -78,6 +97,19 @@ pbs_file() {
     pbs_file results
 }
 
+@test "download-wf without --mem: the job asks for the minimum of the GTDB-Tk ANI (23gb), the search keeps 20gb" {
+    run bash "${PF_MAIN}" --refdb-dir refdb -o wf run-on-cluster --dry-run search-genomes --gtdb-taxon g__Thermus download-wf
+    assert_success
+    run cat "$(pbs_file wf)"
+    assert_output_contains "mem=23gb"
+    run awk '/^prokfinder /' "$(pbs_file wf)"
+    assert_output_contains "--memory 23gb"
+    run bash "${PF_MAIN}" --refdb-dir refdb -o search run-on-cluster --dry-run search-genomes --gtdb-taxon g__Thermus
+    assert_success
+    run cat "$(pbs_file search)"
+    assert_output_contains "mem=20gb"
+}
+
 @test "resources of the job: minimums and limits of the queues" {
     run bash "${PF_MAIN}" --refdb-dir refdb -o results run-on-cluster --dry-run --cpus 2 search-genomes --gtdb-taxon g__Thermus
     assert_failure 1
@@ -85,13 +117,16 @@ pbs_file() {
     run bash "${PF_MAIN}" --refdb-dir refdb -o results run-on-cluster --dry-run --mem 4gb search-genomes --gtdb-taxon g__Thermus download-wf
     assert_failure 1
     assert_output_contains "--mem must be at least 8gb for download-wf"
-    # From 8 GB up to the RAM of the normal mode of CheckM2 (18 GB): only a warning (CheckM2 runs with --lowmem)
+    # download-wf needs 23 GB for the GTDB-Tk ANI (no low-memory mode): an error below it, with the way out
     run bash "${PF_MAIN}" --refdb-dir refdb -o lowmem run-on-cluster --dry-run --mem 12gb search-genomes --gtdb-taxon g__Thermus download-wf
-    assert_success
-    assert_output_contains "it will run with --lowmem, which may take longer"
-    run bash "${PF_MAIN}" --refdb-dir refdb -o normal run-on-cluster --dry-run --mem 20gb search-genomes --gtdb-taxon g__Thermus download-wf
+    assert_failure 1
+    assert_output_contains "--mem must be at least 23gb for download-wf"
+    assert_output_contains "run-on-cluster --mem 23gb"
+    run bash "${PF_MAIN}" --refdb-dir refdb -o normal run-on-cluster --dry-run --mem 23gb search-genomes --gtdb-taxon g__Thermus download-wf
     assert_success
     refute_output_contains "--lowmem"
+    run bash "${PF_MAIN}" --refdb-dir refdb -o search run-on-cluster --dry-run --mem 8gb search-genomes --gtdb-taxon g__Thermus
+    assert_success
     run bash "${PF_MAIN}" --refdb-dir refdb -o results run-on-cluster --dry-run --mem 30gb search-genomes --gtdb-taxon g__Thermus
     assert_failure 1
     assert_output_contains "Queue roteamento accepts at most 24024 MB of RAM per job"

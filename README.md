@@ -1,302 +1,444 @@
 # Prokfinder
 
-> **Manuscrito em preparação.** O artigo que descreve o Prokfinder ainda está sendo escrito. Até a publicação, se
-> você usar o Prokfinder em artigos, dissertações, teses ou apresentações, cite o repositório (botão "Cite this
-> repository" do GitHub, a partir do arquivo [`CITATION.cff`](CITATION.cff)) e também as ferramentas e os bancos
-> usados (ver [Como citar](#como-citar)).
+> **Manuscript in preparation.** The paper describing Prokfinder is still being written. Until it is published, if
+> you use Prokfinder in papers, dissertations, theses or presentations, cite the repository (the "Cite this
+> repository" button of GitHub, from the file [`CITATION.cff`](CITATION.cff)) and also the tools and databases
+> used (see [How to cite](#how-to-cite)).
 
-Pipeline para **busca, download e curadoria de genomas de procariotos** (Bacteria e Archaea) do NCBI, combinando
-os metadados das montagens (NCBI), os dados fenotípicos das linhagens (BacDive) e a taxonomia filogenômica
-(GTDB).
+Pipeline for **searching, downloading and curating prokaryote genomes** (Bacteria and Archaea) from NCBI, combining
+the assembly metadata (NCBI), the phenotypic data of the strains (BacDive) and the phylogenomic taxonomy (GTDB).
 
-Licença: [GNU GPL v3.0](LICENSE).
+License: [GNU GPL v3.0](LICENSE).
 
 ---
 
-## Sub-comandos
+## Sub-commands
 
-O Prokfinder é organizado em **sub-comandos**. Cada um tem as suas opções e a sua ajuda (`<sub-comando> -h`):
+Prokfinder is organized in **sub-commands**. Each one has its own options and its own help (`<sub-command> -h`):
 
-| Sub-comando | O que faz |
+| Sub-command | What it does |
 |---|---|
-| `setup` | Instala os bancos de referência (NCBI, BacDive e GTDB). **Obrigatório antes de `search-genomes` e `download-wf`** (uma única vez); também atualiza bancos instalados por uma versão anterior do Prokfinder |
-| `search-genomes` | Seleciona os genomas pelos filtros (NCBI, BacDive e GTDB), combinados com `AND`/`OR` |
-| `download-wf` | Baixa os genomas selecionados, remove contigs pequenos, filtra por qualidade, atribui a taxonomia GTDB e desreplica cada táxon. Precisa de um `search-genomes` concluído |
-| `run-on-cluster` | Executa os outros sub-comandos como um *job* em um nó de cálculo do cluster (PBS) |
+| `setup` | Installs the reference databases (NCBI, BacDive and GTDB). **Required before `search-genomes` and `download-wf`** (only once); it also updates databases installed by a previous version of Prokfinder |
+| `search-genomes` | Selects the genomes with the filters (NCBI, BacDive and GTDB), combined with `AND`/`OR` |
+| `download-wf` | Downloads the selected genomes, removes small contigs, filters by quality, assigns the GTDB taxonomy and dereplicates each taxon. Needs a finished `search-genomes` |
+| `run-on-cluster` | Runs the other sub-commands as a *job* on a compute node of the cluster (PBS) |
 
-Vários sub-comandos podem ser dados juntos; eles sempre rodam na ordem `setup` → `search-genomes` → `download-wf`:
+Several sub-commands can be given together; they always run in the order `setup` → `search-genomes` → `download-wf`:
 
 ```bash
-./main-prokfinder.sh setup
-./main-prokfinder.sh search-genomes -T 45:80 AND -O rod,coccus
-./main-prokfinder.sh download-wf --min-completeness 90
+prokfinder setup
+prokfinder search-genomes -T 45:80 AND -O rod,coccus
+prokfinder download-wf --min-completeness 90
 
-# Tudo de uma vez
-./main-prokfinder.sh setup search-genomes -T 45:80 AND -O rod,coccus download-wf --min-completeness 90
+# Everything at once
+prokfinder setup search-genomes -T 45:80 AND -O rod,coccus download-wf --min-completeness 90
 ```
 
-**Opções globais** (aceitas em qualquer posição, com qualquer sub-comando):
+(`prokfinder` is the command created by [`install.sh`](#installation); without it, use `./main-prokfinder.sh`.)
 
-| Opção | Padrão | Descrição |
+**Global options** (accepted anywhere, with any sub-command):
+
+| Option | Default | Description |
 |---|---|---|
-| `-o, --output-dir <dir>` | `./prokfinder-results` | pasta de resultados desta execução. Sem `-o`, se `./prokfinder-results` já tiver resultados de uma execução anterior, o `search-genomes` avisa e pergunta `Run in the same output directory? [y/N]` antes de rodar (com `run-on-cluster`, a pergunta vem antes do `qsub`) |
-| `--refdb-dir <dir>` | `~/prokfinder-refdb` | pasta dos bancos de referência, compartilhada por todas as execuções |
-| `-p, --threads <n>` | 4 (com `run-on-cluster`: as CPUs do job) | CPUs usadas por todos os programas (seqkit, CheckM2, GTDB-Tk, skDER) |
-| `--memory <ram>` | RAM do computador (com `run-on-cluster`: a RAM do job) | RAM que os programas podem usar (`16gb`, `16000mb` ou só o número em GB). O CheckM2 precisa de ~18 GB: com menos, roda com `--lowmem` (mais lento, com aviso). O skDER/CiDDER recebem o limite (`--max-memory`); com menos de 200 GB o posicionamento na árvore do GTDB-Tk grava em disco (`--scratch_dir`) |
-| `--check` | | mostra quais dependências estão instaladas e sai (ver [Dependências](#dependências)) |
-| `-h, --help` | | ajuda geral ou, depois de um sub-comando, a ajuda dele |
+| `-o, --output-dir <dir>` | `./prokfinder-results` | results folder of this run. Without `-o`, if `./prokfinder-results` already has the results of a previous run, `search-genomes` warns and asks `Run in the same output directory? [y/N]` before running (with `run-on-cluster`, the question comes before `qsub`) |
+| `--refdb-dir <dir>` | `~/prokfinder-refdb` | folder of the reference databases, shared by all runs |
+| `-p, --threads <n>` | 4 (with `run-on-cluster`: the CPUs of the job) | CPUs used by all programs (seqkit, CheckM2, GTDB-Tk, skDER) |
+| `--memory <ram>` | RAM of the computer (with `run-on-cluster`: the RAM of the job) | RAM the programs may use (`16gb`, `16000mb` or just the number in GB). CheckM2 needs ~18 GB: with less, it runs with `--lowmem` (slower, with a warning). skDER/CiDDER receive the limit (`--max-memory`); with less than 200 GB the placement in the GTDB-Tk tree writes to disk (`--scratch_dir`) |
+| `--check` | | shows which dependencies are installed and exits (see [Dependencies](#dependencies)) |
+| `-h, --help` | | general help or, after a sub-command, the help of that sub-command |
 
 ---
 
-## Instalação
+## Installation
 
-O Prokfinder é um conjunto de scripts em Bash: basta clonar o repositório (não há compilação).
+Prokfinder is a set of Bash scripts: clone the repository (nothing to compile) and run `install.sh`, which puts the
+**`prokfinder`** command in your `PATH`. After that you type `prokfinder` from any folder, instead of
+`path/to/main-prokfinder.sh`.
+
+### With git clone (local machine)
 
 ```bash
 git clone https://github.com/LBCM-UFV/prokfinder-pipeline.git
 cd prokfinder-pipeline
-chmod +x main-prokfinder.sh modules/*.sh modules/plot-statistics.R   # se o bit de execução tiver se perdido
-./main-prokfinder.sh --check                                         # confere as dependências
+bash install.sh                 # creates ~/.local/bin/prokfinder (a link to main-prokfinder.sh; no sudo)
+bash install.sh --add-to-path   # only if ~/.local/bin is not in your PATH yet
+prokfinder --check              # checks the dependencies
+prokfinder -h
 ```
 
-Para atualizar uma cópia já clonada: `git pull`. Os bancos de referência ficam fora do repositório
-(`~/prokfinder-refdb`, ou `--refdb-dir`) e são instalados depois com `./main-prokfinder.sh setup`.
+`prokfinder` is a symbolic link to `main-prokfinder.sh` of the clone, so `git pull` is enough to update the tool. For
+all the users of the machine: `sudo bash install.sh --prefix /usr/local`. The reference databases stay outside the
+repository (`~/prokfinder-refdb`, or `--refdb-dir`) and are installed afterwards with `prokfinder setup`.
 
-### Instalação via Docker
+| Option of `install.sh` | What it does |
+|---|---|
+| `-p, --prefix <dir>` | installation prefix; the command is `<dir>/bin/prokfinder` (default: `~/.local`) |
+| `-a, --add-to-path` | if `<prefix>/bin` is not in the `PATH`, adds a block (between markers, without repeating entries) to `~/.bashrc` (`~/.zshrc` for zsh); running it twice does not repeat the block |
+| `-r, --rc <file>` | shell configuration file to edit |
+| `-c, --container <engine>` | installs a wrapper that runs Prokfinder from an image, with `docker`, `singularity` or `apptainer` (see below) |
+| `-i, --image <image>` | image of the wrapper (a Docker image name, a `.sif` file or a `docker://` address) |
+| `-u, --uninstall` | removes the link or wrapper and the block of the configuration file (backup: `~/.bashrc.bak-prokfinder`) |
+| `-h, --help` | shows the help |
 
-A imagem Docker traz todos os programas (NCBI Datasets, taxonkit, seqkit, Pyrodigal, CheckM2, BUSCO, skDER/CiDDER,
-GTDB-Tk e R), sem precisar instalar dependências na máquina. Os **bancos** não ficam na imagem: os do Prokfinder
-(`~/prokfinder-refdb`), o do CheckM2 (`CHECKM2DB`) e o pacote de referência do GTDB-Tk (`GTDBTK_DATA_PATH`) ficam na
-máquina e são montados no contêiner.
+`install.sh` never overwrites or removes a `prokfinder` that it did not create.
+
+### On a cluster or server (PBS)
+
+Use the same `install.sh`, without sudo (`~/.local/bin`). A PBS job is not an interactive terminal and often does not
+read `~/.bashrc`, so the `PATH` of your terminal may not exist inside it: the job written by `run-on-cluster`
+(`<results>/PBS-JOBS/*.pbs`) sets it up by itself, after the `module load` lines:
+
+- by default, `export PATH="<repository>/bin:$PATH"` (the folder `bin/` of the repository has the link `prokfinder`);
+- if a `prokfinder` environment module is loaded when you run `run-on-cluster` (shared installation, below), the job
+  runs `module load prokfinder/<version>` instead.
+
+In both cases the job stops with a clear message if `prokfinder` is not found, and the command of the job is
+`prokfinder <arguments>`. To use the `bin/` of a clone without `install.sh`: `export PATH="<repository>/bin:$PATH"`.
+
+### Shared installation of the laboratory (module)
+
+Clone the repository in a folder of the group and use the modulefile template
+[`modulefiles/prokfinder/0.5.0`](modulefiles/prokfinder/0.5.0) (set `root` to the clone; it only prepends `<root>/bin`
+to the `PATH`):
+
+```bash
+module use /path/to/modulefiles
+module load prokfinder
+prokfinder -h
+```
+
+With the module, Prokfinder can be run directly from inside a job (`qsub` or an interactive job), without
+`run-on-cluster`; `run-on-cluster` also keeps working, and the job it writes loads the same module.
+
+### Docker
+
+The Docker image brings all the programs (NCBI Datasets, taxonkit, seqkit, Pyrodigal, CheckM2, BUSCO, skDER/CiDDER,
+GTDB-Tk and R), without installing dependencies on the machine. The **databases** are not in the image: the ones of
+Prokfinder (`~/prokfinder-refdb`), the one of CheckM2 (`CHECKM2DB`) and the GTDB-Tk reference package
+(`GTDBTK_DATA_PATH`) stay on the machine and are mounted in the container. The command `prokfinder` exists inside the
+image.
 
 ```bash
 git clone https://github.com/LBCM-UFV/prokfinder-pipeline.git
 cd prokfinder-pipeline
-docker build -f docker/Dockerfile -t prokfinder .                       # imagem completa (~15-20 min; ~14 GB em disco)
-docker build -f docker/Dockerfile --build-arg WITH_GTDBTK=0 -t prokfinder .   # sem GTDB-Tk (menor)
+docker build -f docker/Dockerfile -t prokfinder .                       # full image (~10-15 min; ~11 GB on disk)
+docker build -f docker/Dockerfile --build-arg WITH_GTDBTK=0 -t prokfinder .   # without GTDB-Tk (smaller)
 
-# Uso: a mesma linha de comando do main-prokfinder.sh
+# Use: the same command line of main-prokfinder.sh
 docker/prokfinder-docker.sh --check
 docker/prokfinder-docker.sh setup
-export CHECKM2DB=/caminho/CheckM2_database/uniref100.KO.1.dmnd           # banco do CheckM2 (checkm2 database --download)
+export CHECKM2DB=/path/CheckM2_database/uniref100.KO.1.dmnd              # CheckM2 database (checkm2 database --download)
 docker/prokfinder-docker.sh search-genomes -T 45:80 AND -O rod download-wf
 ```
 
-O `docker/prokfinder-docker.sh` roda o contêiner com o seu usuário (os resultados ficam com você como dono) e monta,
-nos mesmos caminhos: a pasta atual, a pasta dos bancos (`--refdb-dir` ou `~/prokfinder-refdb`), a pasta de resultados
-(`-o`) e as pastas de `CHECKM2DB` e `GTDBTK_DATA_PATH` (repassa também a `NCBI_API_KEY`). No cluster, onde o Docker
-não pode ser usado diretamente, a mesma imagem roda com o Singularity, depois de publicada num registro de imagens.
-Dentro do contêiner, `CheckM2`, `BUSCO` e `GTDB-Tk` ficam em ambientes conda separados (as dependências deles são
-incompatíveis), chamados por pequenos *wrappers*.
+`docker/prokfinder-docker.sh` runs the container with your user (the results belong to you) and mounts, at the same
+paths: the current folder, the databases folder (`--refdb-dir` or `~/prokfinder-refdb`), the results folder (`-o`) and
+the folders of `CHECKM2DB` and `GTDBTK_DATA_PATH` (it also passes `NCBI_API_KEY`). Inside the container, `CheckM2`,
+`BUSCO` and `GTDB-Tk` are in separate conda environments (their dependencies are incompatible), called by small
+*wrappers*. To type just `prokfinder`, install a wrapper that calls the script above with the image:
+
+```bash
+bash install.sh --container docker                         # image jprocha2005/prokfinder:latest
+bash install.sh --container docker --image prokfinder      # the image you built
+```
+
+### Singularity / Apptainer (clusters without Docker)
+
+The same image runs with Singularity or Apptainer:
+
+```bash
+singularity pull ~/containers/prokfinder.sif docker://jprocha2005/prokfinder:latest
+bash install.sh --container singularity --image ~/containers/prokfinder.sif    # or --container apptainer
+prokfinder setup
+```
+
+The wrapper calls [`docker/prokfinder-singularity.sh`](docker/prokfinder-singularity.sh), which binds the same folders
+as the Docker script (current folder, `--refdb-dir` or `~/prokfinder-refdb`, `-o`, `CHECKM2DB`, `GTDBTK_DATA_PATH`),
+unsets `SINGULARITY_HOME` (defined on the UFV cluster) and, when the program is not in the `PATH` (for example, in a
+PBS job), tries `module load` (module name: the variable `PROKFINDER_ENGINE_MODULE`, default `singularity` or
+`apptainer`). Without `install.sh`, call it directly:
+`docker/prokfinder-singularity.sh --image ~/containers/prokfinder.sif <sub-command> ...`.
+
+### Uninstall
+
+```bash
+bash install.sh --uninstall
+```
+
+### Common problems
+
+- **`prokfinder: command not found`**: the folder is not in the `PATH`. Run `bash install.sh --add-to-path` and open a
+  new terminal.
+- **It runs something else, or fails with a strange path**: an alias or function with the same name has priority over
+  the `PATH`. Diagnose with `type -a prokfinder`; remove it with `unalias prokfinder`, delete the line from
+  `~/.bashrc` / `~/.bash_aliases` and run `hash -r`.
+- **`type -a prokfinder` shows the same path several times**: the folder is repeated in the `PATH` (they are not
+  several `prokfinder`). Use the block written by `install.sh --add-to-path` (it has a `case` that does not repeat
+  entries) instead of a plain `export PATH=...`, and open a new terminal. To clean the current session:
+  `PATH="$(echo "$PATH" | tr ':' '\n' | awk '!seen[$0]++' | paste -sd:)"`.
+- **`source ~/.bashrc` or `exec bash -l` did not clean the `PATH`**: they only add entries, and the new shell inherits
+  the exported variables. The terminals of VS Code inherit the environment of the VS Code server (WSL): for a clean
+  environment, open an Ubuntu terminal outside VS Code (or close VS Code and run `wsl --shutdown` in PowerShell).
+- **A PBS job does not find `prokfinder`**: look at the lines under `# The prokfinder command` in the `.pbs` written
+  by `run-on-cluster` (in `<results>/PBS-JOBS/`); the job stops with `prokfinder was not found in the job` and shows
+  its `PATH`.
+- **The container does not see my files**: the script mounts the current folder, `--refdb-dir`, `-o`, `CHECKM2DB` and
+  `GTDBTK_DATA_PATH`; any other folder used in a path of the command line must be inside one of them.
 
 ---
 
-## Dependências
+## Dependencies
 
-Não é preciso instalar tudo: para **buscar genomas** (`setup` e `search-genomes`) bastam o NCBI Datasets e o
-taxonkit (o `setup` padrão só baixa os pacotes do Zenodo; o NCBI Datasets e o taxonkit são usados por `setup --from-source`). Os programas de análise de genomas só são necessários para o `download-wf`.
+You do not need to install everything: to **search genomes** (`setup` and `search-genomes`), NCBI Datasets and taxonkit
+are enough (the default `setup` only downloads the Zenodo packages and the NCBI taxdump; NCBI Datasets is used by
+`setup --from-source`, and taxonkit converts taxon names into TaxIDs in `search-genomes`). The genome analysis programs
+are only needed by `download-wf`.
 
-`./main-prokfinder.sh --check` mostra o que está instalado (com a versão), o que falta (com o comando de instalação)
-e o estado dos bancos de referência, separando as dependências da busca e as do pipeline completo.
+`prokfinder --check` shows what is installed (with the version), what is missing (with the installation command) and
+the state of the reference databases, separating the dependencies of the search from those of the full pipeline.
 
-**Busca de genomas** (`setup` e `search-genomes`):
+**Genome search** (`setup` and `search-genomes`):
 
-| Programa | Instalação (conda) |
+| Program | Installation (conda) |
 |---|---|
-| `datasets` e `dataformat` (NCBI Datasets) | `conda install -c conda-forge ncbi-datasets-cli` |
+| `datasets` and `dataformat` (NCBI Datasets) | `conda install -c conda-forge ncbi-datasets-cli` |
 | `taxonkit` | `conda install -c bioconda taxonkit` |
-| bash ≥ 4 e ferramentas Unix: `awk`, `gawk`, `jq`, `curl`, `unzip`, `tar`, `gzip`, `md5sum` | sistema (`apt install ...`) ou conda |
+| bash ≥ 4 and Unix tools: `awk`, `gawk`, `jq`, `curl`, `unzip`, `tar`, `gzip`, `md5sum` | system (`apt install ...`) or conda |
 
-**Pipeline completo** (`download-wf`), além dos anteriores:
+**Full pipeline** (`download-wf`), besides the previous ones:
 
-| Programa | Instalação (conda) |
+| Program | Installation (conda) |
 |---|---|
 | `seqkit` | `conda install -c bioconda seqkit` |
-| Python 3 + `pyrodigal` (predição de genes) | `pip install pyrodigal` ou `conda install -c bioconda pyrodigal` (vem junto com o `skder`) |
-| `checkm2` + banco de dados | `conda install -c bioconda checkm2` e `checkm2 database --download` |
-| `busco` (dispensável com `--skip-busco`) | `conda install -c bioconda busco` |
-| `skder` (inclui o `cidder`) | `conda install -c bioconda skder` |
-| `gtdbtk` + pacote de referência (recomendado: ANI dos genomas que não estão nas tabelas do GTDB; obrigatório com `--use-gtdbtk-tree`) | `conda install -c bioconda gtdbtk` |
-| `Rscript` (opcional, só R base: gráficos finais) | `conda install -c conda-forge r-base` |
+| Python 3 + `pyrodigal` (gene prediction) | `pip install pyrodigal` or `conda install -c bioconda pyrodigal` (it comes with `skder`) |
+| `checkm2` + database | `conda install -c bioconda checkm2` and `checkm2 database --download` |
+| `busco` (not needed with `--skip-busco`) | `conda install -c bioconda busco` |
+| `skder` (includes `cidder`) | `conda install -c bioconda skder` |
+| `gtdbtk` + reference package (recommended: ANI of the genomes that are not in the GTDB tables; required with `--use-gtdbtk-tree`) | `conda install -c bioconda gtdbtk` |
+| `Rscript` (optional, base R only: final graphs) | `conda install -c conda-forge r-base` |
 
-Os parâmetros do Prokfinder são dados **só por sub-comandos e flags**. As únicas variáveis de ambiente lidas são as
-de configuração dos programas, que no cluster os `module load` já definem:
+The parameters of Prokfinder are given **only by sub-commands and flags**. The only environment variables read are
+the ones that configure the programs, which on the cluster the `module load` lines already define:
 
-| Variável | Quando | Descrição |
+| Variable | When | Description |
 |---|---|---|
-| `CHECKM2DB` | `download-wf` | caminho do **arquivo** do banco do CheckM2 (`uniref100.KO.1.dmnd`) |
-| `GTDBTK_DATA_PATH` | `download-wf` | pasta do pacote de referência do GTDB-Tk |
-| `NCBI_API_KEY` | opcional | chave da API do NCBI (aumenta o limite de 5 para 10 requisições/s) |
+| `CHECKM2DB` | `download-wf` | path of the **file** of the CheckM2 database (`uniref100.KO.1.dmnd`) |
+| `GTDBTK_DATA_PATH` | `download-wf` | folder of the GTDB-Tk reference package |
+| `NCBI_API_KEY` | optional | NCBI API key (raises the limit from 5 to 10 requests/s) |
 
-Antes de cada execução, o Prokfinder confere só as dependências dos sub-comandos pedidos e lista todos os problemas
-de uma vez. No cluster, o job de `run-on-cluster` carrega só os módulos `ncbi_datasets taxonkit` quando não há
+Before each run, Prokfinder checks only the dependencies of the requested sub-commands and lists all the problems at
+once. On the cluster, the `run-on-cluster` job loads only the modules `ncbi_datasets taxonkit` when there is no
 `download-wf`.
 
 ---
 
-## setup: bancos de referência
+## setup: reference databases
 
 ```bash
-./main-prokfinder.sh setup                 # baixa os bancos prontos do Zenodo para ~/prokfinder-refdb (minutos)
-./main-prokfinder.sh setup --from-source   # monta os bancos a partir do NCBI, BacDive e GTDB (horas)
+prokfinder setup                       # installs the Zenodo databases (if missing), downloads the taxdump and normalizes the TaxIDs
+prokfinder setup --from-zenodo         # only installs/updates the Zenodo databases (latest package of the registry)
+prokfinder setup --update-taxdump-file # only downloads today's taxdump and normalizes the TaxIDs again
+prokfinder setup --from-source         # builds the databases from NCBI, BacDive and GTDB (hours)
 ```
 
-Há só dois caminhos: os bancos prontos do Zenodo ou os bancos montados a partir das fontes.
+The options are alternatives (only one at a time). Each one does a part:
 
-| Comando | Banco ainda não instalado | Banco já instalado |
-|---|---|---|
-| `setup` | baixa o pacote do Zenodo | do Zenodo: troca pelo pacote mais novo, se o registro tiver um; das fontes: nada |
-| `setup --from-source` | baixa das fontes e monta as tabelas | **atualização completa**: baixa tudo de novo das fontes, depois de um aviso e de `Continue? [y/N]` |
+| Command | What it does |
+|---|---|
+| `setup` | database missing: installs the Zenodo package. Then, if the taxdump or the normalization marker are missing (or a database was just installed), downloads the taxdump and normalizes the TaxIDs. With everything ready, it only informs. If the registry has a package newer than the installed one, it **only warns** (use `--from-zenodo`) |
+| `setup --from-zenodo` | installs or updates only the Zenodo databases; the packages change the tables, so the normalization has to be made again (run `setup`) |
+| `setup --update-taxdump-file` | only downloads the current taxdump and redoes the normalization of the NCBI and BacDive TaxIDs (needs the databases installed) |
+| `setup --from-source` | **full update** (with databases installed): downloads everything again from the sources, after a warning and `Continue? [y/N]`. It does not download the taxdump or normalize (run `setup` afterwards) |
 
-- Por padrão o `setup` baixa os três bancos já formatados, publicados no **Zenodo** (um pacote `.tar.gz` por banco,
-  com o MD5 conferido; um download interrompido é retomado). O registro usado (servidor, número do registro e MD5 de
-  cada pacote) está em [`refdb-zenodo.tsv`](refdb-zenodo.tsv). Cada pacote tem
-  o formato de tabela que o código lê (`format=` em `COMPLETED-DOWNLOAD.txt`): se o registro não tiver o formato
-  certo, o `setup` pede `--from-source`. Rodar `setup` de novo instala os pacotes mais novos do registro (outro
-  registro, arquivo ou MD5 do que está em `COMPLETED-DOWNLOAD.txt`, linhas `package=` e `package_md5=`).
-- `--from-source` monta os bancos como as versões anteriores faziam: NCBI Datasets, API do BacDive e GTDB. Leva
-  horas; no cluster, use `run-on-cluster setup --from-source`.
-- **Atualização completa** (`setup --from-source` com os bancos já instalados, das fontes ou do Zenodo): o
-  Prokfinder avisa que vai demorar horas, que precisa de rede o tempo todo e de espaço para uma segunda cópia de cada
-  banco, e pergunta `Continue? [y/N]` (outra resposta sai sem mudar nada). Com `run-on-cluster`, a pergunta é feita no
-  seu terminal antes do `qsub`; o job, que não tem terminal, não pergunta de novo. Sem terminal e fora de um job, a
-  atualização completa não roda.
-- Os bancos são instalados **uma única vez** e compartilhados por todas as execuções e pastas de resultados.
-- `search-genomes` e `download-wf` **não rodam sem o `setup`**: se os bancos não forem encontrados, o Prokfinder
-  para com o erro `Reference databases not found in ~/prokfinder-refdb` e pede o `setup` (que pode vir no mesmo
-  comando: `setup search-genomes ...`).
-- Na atualização completa e na troca de pacote do Zenodo, cada banco é instalado numa **pasta temporária**
-  (`~/prokfinder-refdb/.NCBI.new`, `.BACDIVE.new`, `.GTDB.new`) e só substitui o banco atual quando termina sem erro.
-  Se o download falhar, o banco atual continua lá e funcionando; o mesmo comando retoma a instalação de onde parou,
-  sem baixar de novo os bancos que já foram trocados (anotados em `~/prokfinder-refdb/.full-update.state`, apagado no
-  fim).
-- Bancos instalados por uma versão **anterior** do Prokfinder, cujas tabelas tinham outro formato, também precisam do
-  `setup`: os do Zenodo são trocados pelo pacote novo; os montados das fontes têm as tabelas **refeitas a partir dos
-  arquivos já baixados, sem baixar nada de novo** (a versão do formato fica em `COMPLETED-DOWNLOAD.txt`, linha
-  `format=`).
-- Se duas execuções precisarem instalar os bancos ao mesmo tempo, a segunda espera a primeira terminar.
+- By default `setup` downloads the three databases already formatted, published on **Zenodo** (one `.tar.gz` package
+  per database, with the MD5 checked; an interrupted download is resumed). The registry used (server, record number
+  and MD5 of each package) is in [`refdb-zenodo.tsv`](refdb-zenodo.tsv). Each package has the table format that the
+  code reads (`format=` in `COMPLETED-DOWNLOAD.txt`): if the registry does not have the right format, `setup` asks for
+  `--from-source`. The package does not carry the taxdump (which changes every day) nor the TaxID normalization: they
+  are made by `setup` on your machine. `setup --from-zenodo` installs the newest packages of the registry (another
+  record, file or MD5 than what is in `COMPLETED-DOWNLOAD.txt`, lines `package=` and `package_md5=`).
+- **Normalization of the NCBI TaxIDs** (module `normalize-ncbi-taxids.sh`): the taxdump (NCBI taxonomy) is in
+  `<refdb>/NCBI/TAXDUMP` and is replaced entirely at every download (`~/.taxonkit` is never used). Each TaxID of the
+  NCBI tables (`ORGANISM_TAXONOMIC_ID`) and of BacDive (`ncbi_tax_id`) is checked against it, and the result goes to
+  files next to the tables (the tables do not change): `<source>-taxid-status.tsv` (NCBI) and
+  `bacdive-taxid-status.tsv`. `TAXID_STATUS` is `CURRENT`, `MERGED` (the TaxID was merged into another:
+  `UPDATED_TAXID`), `DELETED` or `INVALID`; the last two (only in NCBI, which has the organism name) are rescued by the
+  scientific name in `names.dmp`: one Bacteria/Archaea TaxID = `RESCUED`; several = `AMBIGUOUS` (uses the first); none =
+  `UNRESOLVED` (the genome stays in the table, but no TaxID filter finds it). In BacDive the name used in the rescue is
+  the one of the `species` column. The cases that are neither `CURRENT` nor `MERGED` go to
+  `NCBI/taxid-unresolved.tsv`. The marker `NCBI/TAXID-NORMALIZATION-COMPLETED.txt` (with the taxdump date) is written
+  last. **The species is the lowest level of the mapping** (NCBI stopped creating strain TaxIDs in 2014): a TaxID below
+  species (strain, subspecies, `no rank`) becomes the TaxID of its species. Columns of the status files: `TAXID`
+  (always the original), `RANK` (rank of the original TaxID; the one of the target when `MERGED`; `NULL` when the TaxID
+  is no longer in `nodes.dmp`), `UPDATED_TAXID` (the current TaxID, the species for the ones below it),
+  `UPDATED_RANK` and `UPDATED_ORGANISM_NAME` (scientific name of `UPDATED_TAXID`). `RANK` different from
+  `UPDATED_RANK` marks the strains collapsed into the species; the log and the marker count how many, by rank.
+- `search-genomes` and `download-wf` **require the normalization**: a database installed without the marker (or with
+  an interrupted normalization) is an error that asks for `setup` or `setup --update-taxdump-file`; a marker from a
+  previous day only gives a warning (the taxdump changes every day). The taxdump date goes to `versions.tsv`. A search
+  in progress holds a shared lock in `<refdb>/.taxdump.lock`: the normalization waits for the searches to finish, and
+  a search started during the normalization waits for it to end.
+- The NCBI tables no longer have the lineage columns (`NCBI_<RANK>` and `NCBI_<RANK>_TAXID`); instead, they have the
+  GenBank/RefSeq pair of the assembly: `ASSEMBLY_PAIRED_ASSEMBLY_ACCESSION`, the boolean
+  `ASSEMBLY_PAIRED_ASSEMBLY_REFSEQ_GENBANK_ARE_DIFFERENT` (`true` = NCBI says the two assemblies are different, with no
+  correspondence) and `NCBI_REFSEQ_ASSEMBLY_ACCESSION` (genbank table) or `NCBI_GENBANK_ASSEMBLY_ACCESSION` (refseq
+  table), `NULL` when there is no pair.
+- `--from-source` builds the databases as the previous versions did: NCBI Datasets, BacDive API and GTDB. It takes
+  hours; on the cluster, use `run-on-cluster setup --from-source`.
+- **Full update** (`setup --from-source` with the databases already installed, from the sources or from Zenodo):
+  Prokfinder warns that it will take hours, that it needs the network all the time and space for a second copy of each
+  database, and asks `Continue? [y/N]` (any other answer exits without changing anything). With `run-on-cluster`, the
+  question is asked in your terminal before `qsub`; the job, which has no terminal, does not ask again. Without a
+  terminal and outside a job, the full update does not run.
+- The databases are installed **only once** and shared by all the runs and results folders.
+- `search-genomes` and `download-wf` **do not run without `setup`**: if the databases are not found, Prokfinder stops
+  with the error `Reference databases not found in ~/prokfinder-refdb` and asks for `setup` (which can come in the same
+  command: `setup search-genomes ...`).
+- In the full update and in the change of a Zenodo package, each database is installed in a **temporary folder**
+  (`~/prokfinder-refdb/.NCBI.new`, `.BACDIVE.new`, `.GTDB.new`) and only replaces the current database when it ends
+  without error. If the download fails, the current database is still there and working; the same command resumes the
+  installation from where it stopped, without downloading again the databases that were already replaced (noted in
+  `~/prokfinder-refdb/.full-update.state`, deleted at the end).
+- Databases installed by a **previous** version of Prokfinder, whose tables had another format, also need `setup`: the
+  Zenodo ones are replaced by the new package; the ones built from the sources have the tables **rebuilt from the
+  files already downloaded, without downloading anything again** (the format version is in `COMPLETED-DOWNLOAD.txt`,
+  line `format=`).
+- If two runs need to install the databases at the same time, the second waits for the first to finish.
 
-**Tabelas do BacDive (estilo BactoTraits).** Uma cepa pode ter vários valores para o mesmo traço, vindos de
-referências diferentes (em `BACDIVE_DATA_FORMATTED.tsv`, `;` separa referências e `:` separa valores da mesma
-referência). Cada referência e depois cada cepa tem o mesmo peso:
+**BacDive tables (BactoTraits style).** A strain can have several values for the same trait, from different references
+(in `BACDIVE_DATA_FORMATTED.tsv`, `;` separates references and `:` separates values of the same reference). Each
+reference and then each strain has the same weight; a record without `@ref` counts as its own reference. All the tables
+have the column `species` (species name in BacDive). A cell holds a single number: each `*_range` becomes `*_range_min`
+and `*_range_max`, and each nominal trait becomes one column per class, `<trait>_<class>` (46 columns, e.g.,
+`gram_stain_negative`, `cell_shape_rod`), with values from 0 to 1 that add up to 1 per trait (`NULL` in all the classes
+when there is no data). Salinity in g/L and in molar is converted to % (NaCl: 1 M = 5.844 %).
 
-| Tabela | Uma linha por | Números | `*_range` | Classes |
+| Table | One row per | Numbers | `*_range_min` / `*_range_max` | Classes |
 |---|---|---|---|---|
-| `BACDIVE_CONCATENATED_REFERENCES_FOR_STRAIN.tsv` | cepa (`bacdive_id`) | média das referências | menor:maior valor | fração das referências que registraram cada classe (ex.: `coccus=0.25;rod=0.75`) |
-| `BACDIVE_CONCATENATED_STRAINS_FOR_SPECIES.tsv` | TaxID do NCBI (`ncbi_tax_id`, `ncbi_tax_id_rank`, `bacdive_strains`) | média das cepas | menor:maior valor | média das frações das cepas |
+| `BACDIVE_CONCATENATED_REFERENCES_FOR_STRAIN.tsv` | strain (`bacdive_id`) | mean of the references | lowest and highest value | fraction of the references that recorded the class |
+| `BACDIVE_CONCATENATED_STRAINS_FOR_SPECIES.tsv` | **current species** (`ncbi_tax_id`, `species`, `bacdive_strains`) | mean of the strains | lowest of the minimums and highest of the maximums | mean of the fractions of the strains that have data |
+
+The table per species is written by the normalization (`setup`), not by the BacDive module: the species of a strain
+depends on the current TaxID (`bacdive-taxid-status.tsv`). A strain counts once per species, even if two of its TaxIDs
+become the same species; strains linked above species are left out.
 
 ---
 
-## search-genomes: seleção dos genomas
+## search-genomes: genome selection
 
 ```bash
-./main-prokfinder.sh search-genomes -T 45:80 AND -O rod,coccus AND --genome-size 1:4
-./main-prokfinder.sh search-genomes --gtdb-taxon-file taxons.txt OR "(" --temp-growth 70: AND -i "hot spring","hydrothermal vent" ")"
-./main-prokfinder.sh -o termofilos search-genomes --gtdb-taxon g__Thermus AND --assembly-level complete,chromosome
-./main-prokfinder.sh search-genomes --ncbi-taxon Thermus AND --genome-size 2:3.5
+prokfinder search-genomes -T 45:80 AND -O rod,coccus AND --genome-size 1:4
+prokfinder search-genomes --gtdb-taxon-file taxa.txt OR "(" --temp-growth 70: AND -i "hot spring","hydrothermal vent" ")"
+prokfinder -o thermophiles search-genomes --gtdb-taxon g__Thermus AND --assembly-level complete,chromosome
+prokfinder search-genomes --ncbi-taxon Thermus AND --genome-size 2:3.5
 ```
 
-### Como escrever os filtros
+### How to write the filters
 
-1. Cada flag de seleção é **um filtro**; é preciso pelo menos um.
-2. Vários valores da **mesma flag** são separados por **vírgula, sem espaço**, e combinados com **OR** (o filtro
-   passa se qualquer um dos valores corresponder): `--assembly-level complete,chromosome`. Cada valor com espaço fica entre as suas próprias
-   aspas duplas: `-i "hot spring","hydrothermal vent",geyser`.
-3. **Entre dois filtros é obrigatório escrever `AND` ou `OR`**; sem isso o Prokfinder dá erro:
+1. Each selection flag is **one filter**; at least one is required.
+2. Several values of the **same flag** are separated by a **comma, without spaces**, and combined with **OR** (the
+   filter passes if any of the values matches): `--assembly-level complete,chromosome`. Each value with a space goes
+   between its own double quotes: `-i "hot spring","hydrothermal vent",geyser`.
+3. **Between two filters you must write `AND` or `OR`**; without it Prokfinder gives an error:
 
    ```bash
-   -i "hot spring",geyser AND --genome-size 1:4    # fonte termal ou gêiser, E genoma de 1 a 4 Mb
-   -i "hot spring",geyser OR --genome-size 1:4     # fonte termal ou gêiser, OU genoma de 1 a 4 Mb
+   -i "hot spring",geyser AND --genome-size 1:4    # hot spring or geyser, AND genome of 1 to 4 Mb
+   -i "hot spring",geyser OR --genome-size 1:4     # hot spring or geyser, OR genome of 1 to 4 Mb
    ```
 
-4. `AND` é avaliado antes de `OR` (`A AND B OR C` = `(A AND B) OR C`). **Parênteses** agrupam filtros; no terminal
-   eles precisam estar entre aspas ou com `\`: `-T 45:80 AND "(" -O rod OR -M anaerobe ")"`.
-5. Arquivos de lista (`--gtdb-taxon-file`, `-A`, `-f`, `-N`, `-I`): um valor por linha. Os `\r` (fim de linha do Windows)
-   e os espaços no começo/fim das linhas são removidos, e linhas vazias são ignoradas. Em uma **tabela (TSV)** só a
-   **primeira coluna** é lida. A primeira linha é tratada como **cabeçalho** e ignorada (com um aviso) quando não é
-   um valor válido: um nome que não está na taxonomia do GTDB (`--gtdb-taxon-file`), um código de acesso inválido
-   (`-A`), um TaxID que não é número (`-f`) ou um nome sem TaxID de Bacteria/Archaea (`-N`). `-I` não pode ter
-   cabeçalho.
+4. `AND` is evaluated before `OR` (`A AND B OR C` = `(A AND B) OR C`). **Parentheses** group filters; in the terminal
+   they must be quoted or escaped with `\`: `-T 45:80 AND "(" -O rod OR -M anaerobe ")"`.
+5. List files (`--gtdb-taxon-file`, `-A`, `-f`, `-N`, `-I`): one value per line. The `\r` (Windows line ending) and the
+   spaces at the beginning/end of the lines are removed, and empty lines are ignored. In a **table (TSV)** only the
+   **first column** is read. The first line is treated as a **header** and ignored (with a warning) when it is not a
+   valid value: a name that is not in the GTDB taxonomy (`--gtdb-taxon-file`), an invalid accession (`-A`), a TaxID
+   that is not a number (`-f`) or a name without a Bacteria/Archaea TaxID (`-N`). `-I` cannot have a header.
 
-A **taxonomia usada pelo Prokfinder é a do GTDB** na classificação dos genomas (`download-wf`) e no filtro
-`--gtdb-taxon`. Como a busca lê as tabelas do NCBI, ela também aceita a taxonomia do **NCBI**, só para selecionar
-(`-t`/`-f` por TaxID; `--ncbi-taxon`/`-N` por nome, convertido em TaxID com o taxonkit): um nome sem TaxID de Bacteria
-ou Archaea é um filtro inválido.
+The **taxonomy used by Prokfinder is the GTDB one** in the classification of the genomes (`download-wf`) and in the
+`--gtdb-taxon` filter. Since the search reads the NCBI tables, it also accepts the **NCBI** taxonomy, only to select
+(`-t`/`-f` by TaxID; `--ncbi-taxon`/`-N` by name, converted into a TaxID with taxonkit): a name without a Bacteria or
+Archaea TaxID is an invalid filter.
 
-### Filtros
+### Filters
 
-| Opção | Banco | Descrição |
+| Option | Database | Description |
 |---|---|---|
-| `--gtdb-taxon` / `--gtdb-taxon-file` | GTDB | nome de um táxon da linhagem GTDB (sem diferenciar maiúsculas). Com o prefixo do rank (`g__Thermus`, `s__Thermus aquaticus`), só aquele rank; sem prefixo (`Thermus`), qualquer rank. Um nome que não está nas tabelas do GTDB (ex.: `g_Thermus`, com um `_` só) é um valor inválido |
-| `-a, --accession` / `-A, --accession-file` | NCBI | código de acesso **com versão** (`GCA_000005845.2`). A acessão inteira é comparada com a tabela pesquisada: `GCA_` só com a tabela GenBank (padrão) e `GCF_` só com `-s refseq`; as da outra tabela ficam de fora, com um aviso (assim um genoma não entra duas vezes pelos seus pares GCA/GCF). Todas as linhas inválidas são listadas no erro |
-| `-i` / `-I` | NCBI | texto **ou expressão regular** (ERE do POSIX, sem diferenciar maiúsculas) procurado na fonte de isolamento (ex.: `"hot spring","hydrothermal vent"`, `"hot ?springs?"`, `"^soil$"`). Um texto simples também funciona; para procurar literalmente `( ) [ ] . * + ? \| ^ $`, use `\` antes (ex.: `"soil \(forest\)"`). Uma expressão inválida dá erro antes da busca |
-| `-t, --taxid` / `-f, --taxid-file` | NCBI | TaxID do NCBI de qualquer rank, do organismo ou de qualquer nível da sua linhagem (ex.: `1239` seleciona todos os genomas de Bacillota) |
-| `--ncbi-taxon` / `-N, --ncbi-taxon-file` | NCBI | nome de um táxon do NCBI de qualquer rank (ex.: `Thermus`, `Thermus aquaticus`), convertido em TaxID com `taxonkit name2taxid` (só Bacteria e Archaea; homônimos mantêm todos os TaxIDs). Nome sem TaxID é um valor inválido |
-| `-g` | NCBI | `isolate_genome` ou `mag` |
-| `-G` | NCBI | faixa de GC (%) da montagem (`min:max`) |
-| `--genome-size` | NCBI | tamanho do genoma em Mb (`min:max`, um dos lados pode ficar vazio; ex.: `1:4`) |
-| `--assembly-level` | NCBI | estado da montagem: `contig`, `scaffold`, `chromosome` ou `complete` (Complete Genome); vários valores separados por vírgula |
-| `-T` / `-P` / `-S` | BacDive | temperatura, pH e NaCl **ótimos** (`min:max`, um dos lados pode ficar vazio) |
-| `--temp-growth` / `--ph-growth` / `--salt-growth` | BacDive | valores em que houve crescimento |
-| `-O, --cell-shape` | BacDive | formato celular: `rod`, `coccus`, `ovoid`, `curved`, `spiral`, `filament`, `pleomorphic`, `other` |
-| `-M, --oxygen` | BacDive | tolerância a O₂: `aerobe`, `anaerobe`, `facultative`, `microaerophile` |
-| `--gram-stain` | BacDive | `positive` ou `negative` |
-| `--motility` | BacDive | células móveis: `yes` ou `no` |
-| `--spore-formation` | BacDive | forma esporos: `yes` ou `no` |
-| `--energy-source` | BacDive | `chemotroph` ou `phototroph` |
-| `--electron-donor` | BacDive | `lithotroph` ou `organotroph` |
-| `--carbon-source` | BacDive | `autotroph` ou `heterotroph` |
+| `--gtdb-taxon` / `--gtdb-taxon-file` | GTDB | name of a taxon of the GTDB lineage (case-insensitive). With the rank prefix (`g__Thermus`, `s__Thermus aquaticus`), only that rank; without a prefix (`Thermus`), any rank. A name that is not in the GTDB tables (e.g., `g_Thermus`, with a single `_`) is an invalid value |
+| `-a, --accession` / `-A, --accession-file` | NCBI | accession **with version** (`GCA_000005845.2`). GenBank (`GCA_`) and RefSeq (`GCF_`) are different genomes (the FASTA can differ): an accession of the other database is replaced by the accession it is **paired** with in the reference tables (with `-s genbank`, the default, a `GCF_` becomes its `GCA_`; with `-s refseq`, a `GCA_` becomes its `GCF_`), always by the exact version. The same genome requested by both accessions enters only once. Left out, with a warning and a row in `GENOME-METADATA/accessions-not-selected.tsv` (`REQUESTED_ACCESSION`, `ASSEMBLY_SOURCE`, `REASON`), is the accession **without a pair** (`NO_PAIR`), with a pair that NCBI says is **different** (`PAIR_DIFFERENT`) or that **is not in the table** (`NOT_IN_TABLE`). The metadata table gains `REQUESTED_ACCESSION` (the requested accession, when it was replaced) and, with `-s genbank`, `NCBI_GENBANK_ASSEMBLY_ACCESSION`. All the invalid rows are listed in the error |
+| `-i` / `-I` | NCBI | text **or regular expression** (POSIX ERE, case-insensitive) searched in the isolation source (e.g., `"hot spring","hydrothermal vent"`, `"hot ?springs?"`, `"^soil$"`). Plain text also works; to search literally for `( ) [ ] . * + ? \| ^ $`, put `\` before (e.g., `"soil \(forest\)"`). An invalid expression gives an error before the search |
+| `-t, --taxid` / `-f, --taxid-file` | NCBI | NCBI TaxID of any rank: selects the genomes whose current TaxID (normalized, see `setup`) is that TaxID or a descendant of it (e.g., `1239` selects all the genomes of Bacillota) |
+| `--ncbi-taxon` / `-N, --ncbi-taxon-file` | NCBI | name of an NCBI taxon of any rank (e.g., `Thermus`, `Thermus aquaticus`), converted into a TaxID with `taxonkit name2taxid` (only Bacteria and Archaea; homonyms keep all the TaxIDs). A name without a TaxID is an invalid value |
+| `-g, --genome-type` | NCBI | `isolate_genome`, `mag` or `sag` (single-cell genome; a genome with both the MAG and SAG notes is `sag`). Several values separated by commas |
+| `--genome-origin` | NCBI | `isolate`, `environmental` or `unclassified`. `environmental`: genome from an environmental sample (usually of a never-cultured organism), resolved as `mag` or as `sag`; `unclassified`: `sag` that can come from culture or from the environment (the NCBI notes do not say); `isolate`: genome of an isolate. Several values separated by commas |
+| `-G` | NCBI | GC range (%) of the assembly (`min:max`) |
+| `--genome-size` | NCBI | genome size in Mb (`min:max`, one side may be empty; e.g., `1:4`) |
+| `--assembly-level` | NCBI | state of the assembly: `contig`, `scaffold`, `chromosome` or `complete` (Complete Genome); several values separated by commas |
+| `-T` / `-P` / `-S` | BacDive | **optimum** temperature, pH and NaCl (`min:max`, one side may be empty) |
+| `--temp-growth` / `--ph-growth` / `--salt-growth` | BacDive | values at which there was growth |
+| `-O, --cell-shape` | BacDive | cell shape: `rod`, `coccus`, `ovoid`, `curved`, `spiral`, `filament`, `pleomorphic`, `other` |
+| `-M, --oxygen` | BacDive | O₂ tolerance: `aerobe`, `anaerobe`, `facultative`, `microaerophile` |
+| `--gram-stain` | BacDive | `positive` or `negative` |
+| `--motility` | BacDive | motile cells: `yes` or `no` |
+| `--spore-formation` | BacDive | forms spores: `yes` or `no` |
+| `--energy-source` | BacDive | `chemotroph` or `phototroph` |
+| `--electron-donor` | BacDive | `lithotroph` or `organotroph` |
+| `--carbon-source` | BacDive | `autotroph` or `heterotroph` |
 
-Outras opções: `-s genbank|refseq` (tabela do NCBI pesquisada; padrão `genbank`), `--force-selection` e
-`--force-search` (abaixo).
+Other options: `-s genbank|refseq` (NCBI table searched; default `genbank`), `--force-selection` and
+`--force-search` (below).
 
-### Filtros inválidos e `--force-search`
+### Invalid filters and `--force-search`
 
-Todo valor ou filtro inválido é listado em **`SEARCH-GENOMES-ERRORS.tsv`**, na pasta de resultados (colunas `FILTER`,
-`OPTION`, `VALUE`, `ERROR`). Exemplos: nome de táxon que não está na taxonomia do GTDB (`--gtdb-taxon`),
-código de acesso inválido, expressão regular inválida (`-i`/`-I`), faixa inválida, classe
-inexistente do BacDive, arquivo de lista que não existe ou vazio. O arquivo é apagado quando a busca não tem erros.
+Every invalid value or filter is listed in **`SEARCH-GENOMES-ERRORS.tsv`**, in the results folder (columns `FILTER`,
+`OPTION`, `VALUE`, `ERROR`). Examples: a taxon name that is not in the GTDB taxonomy (`--gtdb-taxon`), an invalid
+accession, an invalid regular expression (`-i`/`-I`), an invalid range, a nonexistent BacDive class, a list file that
+does not exist or is empty. The file is deleted when the search has no errors.
 
-- **Sem `--force-search`** (padrão): a busca para e mostra os primeiros erros.
-- **Com `--force-search`**: os valores inválidos são ignorados (com aviso) e a busca continua com os válidos. Um
-  filtro que fica sem nenhum valor válido é **removido**, também da expressão: ele sai junto com o `AND` mais
-  próximo (ou, se não houver, o `OR` mais próximo). Ex.: `F1 AND F2 OR F3` sem `F2` vira `F1 OR F3`;
-  `F1 AND ( F2 OR F3 )` sem `F2` e `F3` vira `F1`. O log mostra a expressão final.
+- **Without `--force-search`** (default): the search stops and shows the first errors.
+- **With `--force-search`**: the invalid values are ignored (with a warning) and the search continues with the valid
+  ones. A filter left without any valid value is **removed**, also from the expression: it leaves together with the
+  nearest `AND` (or, if there is none, the nearest `OR`). E.g.: `F1 AND F2 OR F3` without `F2` becomes `F1 OR F3`;
+  `F1 AND ( F2 OR F3 )` without `F2` and `F3` becomes `F1`. The log shows the final expression.
 
 ```bash
-./main-prokfinder.sh search-genomes --gtdb-taxon-file cultivo.tsv OR --gtdb-taxon-file literatura.tsv OR -I fontes.txt --force-search
+prokfinder search-genomes --gtdb-taxon-file cultivation.tsv OR --gtdb-taxon-file literature.tsv OR -I sources.txt --force-search
 ```
 
-Erros de sintaxe da linha de comando (falta de `AND`/`OR`, parênteses, opção desconhecida) sempre param o Prokfinder.
+Syntax errors in the command line (missing `AND`/`OR`, parentheses, unknown option) always stop Prokfinder.
 
-**Filtros do BacDive:** a busca usa a tabela por TaxID. Um filtro numérico passa quando a **média** está no
-intervalo; um filtro de classe, quando a classe foi registrada para o TaxID. A ligação com os genomas depende do
-**rank** do TaxID: de **espécie** seleciona os genomas da espécie; **abaixo da espécie** (cepa, subespécie...)
-seleciona os genomas daquele organismo/cepa; **acima da espécie** (gênero...) não é usado. O log mostra, por filtro,
-quantos TaxIDs passaram por rank (ex.: `BacDive temperature_opt 45:80 -> 231 NCBI TaxIDs match (200 species, 31 strain)`).
-Atenção: no BacDive a maioria das cepas registra só temperaturas de **cultivo**; poucas registram a temperatura
-**ótima**, por isso `-T` encontra bem menos espécies que `--temp-growth`.
+**BacDive filters:** the search uses the table per **species**. A numeric filter passes when the **mean** is inside the
+range; a class filter, when the class column is greater than 0. The link to the genomes is always by species: the
+`NCBI_UPDATED_TAXID` of the genome (a strain TaxID has already been collapsed into the species) is the BacDive row; a
+genome whose `NCBI_UPDATED_RANK` is **above species** (genus...) is not linked. A `-t`/`-N` below species is replaced
+by the species, with a warning. The log shows, per filter, how many species passed (e.g., `BacDive temperature_opt 45:80
+-> 231 species match`). Note: in BacDive most strains record only **cultivation** temperatures; few record the
+**optimum** temperature, so `-T` finds far fewer species than `--temp-growth`.
 
-### Resultado
+### Result
 
-`OUTPUT/GENOME-METADATA/genome-metadata.tsv` tem uma linha por genoma selecionado e, para cada filtro, uma coluna
-`TRUE`/`FALSE` (com `OR`, um genoma selecionado pode ter `FALSE` em algum filtro):
+`OUTPUT/GENOME-METADATA/genome-metadata.tsv` has one row per selected genome and, for each filter, a `TRUE`/`FALSE`
+column (with `OR`, a selected genome can have `FALSE` in some filter):
 
-| Tipo de flag | Coluna | Exemplo |
+| Type of flag | Column | Example |
 |---|---|---|
-| opção única | `SELECTED_BY_<FLAG>-<OPÇÃO>` | `SELECTED_BY_GENOME_TYPE-ISOLATE-GENOME` |
-| numérica | `SELECTED_BY_<FLAG>-<FAIXA>` | `SELECTED_BY_OPT_TEMP-45:80`, `SELECTED_BY_GC-40:65` |
-| vários valores | `SELECTED_BY_<FLAG>` + coluna com os valores que deram match (separados por `;`) | `SELECTED_BY_ISOLATION_SOURCE` + `ISOLATION_SOURCE_KEYWORD_MATCH` |
+| single option | `SELECTED_BY_<FLAG>-<OPTION>` | `SELECTED_BY_GC-40:65` |
+| numeric | `SELECTED_BY_<FLAG>-<RANGE>` | `SELECTED_BY_OPT_TEMP-45:80`, `SELECTED_BY_GC-40:65` |
+| several values | `SELECTED_BY_<FLAG>` + a column with the values that matched (separated by `;`) | `SELECTED_BY_ISOLATION_SOURCE` + `ISOLATION_SOURCE_KEYWORD_MATCH` |
 
-Se a mesma flag aparecer duas vezes, a segunda coluna ganha `_2`. As colunas do BacDive são `BACDIVE_TAXID`,
-`BACDIVE_LINK_LEVEL` (rank), `BACDIVE_STRAINS` e os traços.
+If the same flag appears twice, the second column gets `_2`. From the NCBI TaxID come `NCBI_TAXID_STATUS`,
+`NCBI_UPDATED_TAXID`, `NCBI_UPDATED_RANK`, `NCBI_UPDATED_ORGANISM_NAME` and `NCBI_SPECIES_IN_BACDIVE` (`TRUE` if the
+species of the genome has a row in BacDive; above species, `TRUE` if any species below it has; never `NULL`). The
+BacDive columns are `BACDIVE_TAXID`, `BACDIVE_STRAINS` and the traits (`BACDIVE_TEMPERATURE_OPT`,
+`BACDIVE_TEMPERATURE_RANGE_MIN`/`_MAX`...; the nominal ones, one column per class, e.g.,
+`BACDIVE_OXYGEN_TOLERANCE_AEROBE`). `ASSEMBLY_BIOPROJECT_LINEAGE_ACCESSION` and
+`ASSEMBLY_BIOSAMPLE_BIOPROJECT_ACCESSION` identify the project of the strain.
 
-Ao terminar, a busca grava o checkpoint **`SEARCH-GENOMES-COMPLETED.txt`** na pasta de resultados (data, expressão,
-tabela do NCBI usada e número de genomas). O `download-wf` só roda se esse arquivo existir. A busca é reaproveitada
-quando os filtros e os bancos não mudaram; `--force-selection` remove o checkpoint e busca de novo.
+When it ends, the search writes the checkpoint **`SEARCH-GENOMES-COMPLETED.txt`** in the results folder (date,
+expression, NCBI table used and number of genomes). `download-wf` only runs if this file exists. The search is reused
+when the filters and the databases did not change; `--force-selection` removes the checkpoint and searches again.
 
-A consulta fica gravada em `OUTPUT/genome-selection-query.txt` (um filtro por linha e a expressão), que é a entrada
-do módulo de busca:
+The query is saved in `OUTPUT/genome-selection-query.txt` (one filter per line and the expression), which is the input
+of the search module:
 
 ```
 FILTER	F1	BACDIVE_RANGE	temperature_opt=45:80
@@ -308,348 +450,354 @@ EXPRESSION	F1 AND ( F2 OR F3 )
 
 ---
 
-## download-wf: download, qualidade, taxonomia e desreplicação
+## download-wf: download, quality, taxonomy and dereplication
 
 ```bash
-./main-prokfinder.sh download-wf
-./main-prokfinder.sh download-wf --min-completeness 90 --max-contamination 2 --derep-mode dynamic --filter-mge
+prokfinder download-wf
+prokfinder download-wf --min-completeness 90 --max-contamination 2 --derep-mode dynamic --filter-mge
 ```
 
-Usa os genomas do último `search-genomes` da mesma pasta de resultados (`-o`). Etapas:
+It uses the genomes of the last `search-genomes` of the same results folder (`-o`). Steps:
 
-1. **Download** dos genomas (`datasets rehydrate`, a partir dos `fetch.txt` de Bacteria e Archaea). O domínio de cada
-   genoma segundo o NCBI (o `fetch.txt` que o contém) vai para `GENOME-TAXONOMY/genome-domain-ncbi.tsv` e para a
-   coluna `GENOME_DOMAIN_NCBI`; ele escolhe a linhagem do BUSCO (e, no futuro, as ferramentas de anotação).
-2. **Filtro de contigs** pequenos (seqkit).
-3. **Avaliação estrutural** (seqkit): número de contigs, N50 e bases N.
-4. **Predição de genes** (Pyrodigal), **uma única vez por genoma**; as proteínas (`GENOME-GENES/<ACESSO>.faa`) são usadas
-   pelo CheckM2, BUSCO, GTDB-Tk e CiDDER. Modo *single* com a tabela de tradução escolhida como no GTDB-Tk: tabela 4
-   quando a densidade codificante com ela é mais de 5 pontos maior que com a tabela 11 e passa de 70 % (ex.:
-   *Mycoplasma*); senão, tabela 11. Só genomas com menos de 100 kpb (curtos demais para treinar o Prodigal) usam o
-   modo *meta*; os MAGs usam o modo *single*, como os isolados (ver abaixo).
-5. **Avaliação biológica** sobre as proteínas: CheckM2 (`predict --genes`: completude e contaminação, que filtram) e
-   BUSCO (`--mode proteins`, só nos genomas aprovados pelo CheckM2: ortólogos completos, *single-copy*, duplicados,
-   fragmentados e ausentes; registrado, não filtra). Linhagem do BUSCO pelo domínio do NCBI: `bacteria_odb12` ou
-   `archaea_odb12` (`odb10` com BUSCO < 6), baixada uma vez para `<refdb>/BUSCO`.
-6. **Taxonomia GTDB**, em até três passos (ver [Classificação taxonômica](#classificação-taxonômica)): tabelas do
-   GTDB → ANI contra os representantes do GTDB (`gtdbtk ani_rep`, pouca RAM) → árvore do GTDB-Tk (só com
-   `--use-gtdbtk-tree`).
-7. **Hierarquia** de diretórios Domínio/.../Espécie.
-8. **Desreplicação** dentro de cada táxon: skDER (ANI, padrão) ou CiDDER (agrupamento das proteínas preditas).
-9. Tabelas e gráficos finais.
-10. **Banco de genomas** autocontido em `OUTPUT/GENOME-DATABASE/` (ver [Estrutura de saída](#estrutura-de-saída)):
-    genomas, proteínas e genes dos representantes, comprimidos, com metadados, versões, parâmetros e MD5.
+1. **Download** of the genomes (`datasets rehydrate`, from the `fetch.txt` of Bacteria and Archaea). The domain of each
+   genome according to NCBI (the `fetch.txt` that contains it) goes to `GENOME-TAXONOMY/genome-domain-ncbi.tsv` and to
+   the column `GENOME_DOMAIN_NCBI`; it chooses the BUSCO lineage (and, in the future, the annotation tools).
+2. **Filter of small contigs** (seqkit).
+3. **Structural evaluation** (seqkit): number of contigs, N50 and N bases.
+4. **Gene prediction** (Pyrodigal), **only once per genome**; the proteins (`GENOME-GENES/<ACCESSION>.faa`) are used by
+   CheckM2, BUSCO, GTDB-Tk and CiDDER. *Single* mode with the translation table chosen as in GTDB-Tk: table 4 when the
+   coding density with it is more than 5 points higher than with table 11 and above 70 % (e.g., *Mycoplasma*);
+   otherwise, table 11. Only genomes with less than 100 kbp (too short to train Prodigal) use the *meta* mode; MAGs use
+   the *single* mode, like isolates (see below).
+5. **Biological evaluation** on the proteins: CheckM2 (`predict --genes`: completeness and contamination, which
+   filter) and BUSCO (`--mode proteins`, only on the genomes approved by CheckM2: complete, single-copy, duplicated,
+   fragmented and missing orthologs; recorded, does not filter). BUSCO lineage by the NCBI domain: `bacteria_odb12` or
+   `archaea_odb12` (`odb10` with BUSCO < 6), downloaded once to `<refdb>/BUSCO`.
+6. **GTDB taxonomy**, in up to three steps (see [Taxonomic classification](#taxonomic-classification)): GTDB tables →
+   ANI against the GTDB representatives (`gtdbtk ani_rep`, low RAM) → GTDB-Tk tree (only with `--use-gtdbtk-tree`).
+7. **Hierarchy** of directories Domain/.../Species.
+8. **Dereplication** inside each taxon: skDER (ANI, default) or CiDDER (clustering of the predicted proteins).
+9. Final tables and graphs.
+10. Self-contained **genome database** in `OUTPUT/GENOME-DATABASE/` (see [Output structure](#output-structure)):
+    genomes, proteins and genes of the representatives, compressed, with metadata, versions, parameters and MD5.
 
-| Etapa | Opção | Padrão | Descrição |
+| Step | Option | Default | Description |
 |---|---|---|---|
-| Download | `-j, --download-threads <n>` | 10 | downloads simultâneos (1-30) |
-| | `--decompress` | | descomprime os genomas (`.fna`); por padrão ficam comprimidos (`.fna.gz`) |
-| Contigs | `--min-contig-length <pb>` | 1000 | contigs menores são removidos |
-| Estrutura | `--max-contigs <n>` | 1000 | o genoma precisa ter menos contigs que isso |
-| | `--max-n-bases <n>` | 100000 | o genoma precisa ter menos bases ambíguas (N) que isso |
-| | `--min-n50 <pb>` | 5000 | N50 mínimo |
-| Qualidade | `--min-completeness <%>` | 75 | completude mínima (CheckM2) |
-| | `--max-contamination <%>` | 5 | contaminação máxima (CheckM2) |
-| | `--skip-busco` | desligado | não roda o BUSCO |
-| Taxonomia | `--use-gtdbtk-tree` | desligado | posiciona na árvore do GTDB os genomas que não estão nas tabelas nem foram classificados por ANI (**precisa de > 200 GB de RAM**: fila `high_mem`) |
-| Desreplicação | `--derep-method <m>` | `skder` | `skder` (por identidade genética, ANI) ou `cidder` (por repertório gênico: agrupamento das proteínas com CD-HIT, parâmetros padrão do CiDDER); ver [skDER ou CiDDER?](#skder-ou-cidder) |
-| | `--derep-ani <%>` | 99,5 | só skDER (ignorada, com aviso, com `--derep-method cidder`): identidade (ANI) acima da qual dois genomas do mesmo táxon são redundantes |
-| | `--derep-mode <modo>` | `greedy` | só skDER (ignorada, com aviso, com `cidder`): `greedy` ou `dynamic` (fração alinhada fixa em 90 %); o `dynamic` deixa **menos** representantes (aproxima um representante por grupo de genomas parecidos), mas demora mais |
-| | `--filter-mge` | desligado | mascara os elementos genéticos móveis (profagos e plasmídeos, previstos com o PhiSpy) antes de comparar os genomas |
-| Exportação | `--export-all-hq` | desligado | exporta para `GENOME-DATABASE` todos os genomas aprovados na qualidade, não só os representantes |
-| Re-execução | `--force-curation` | | descarta os genomas limpos, os genes preditos e todos os resultados de qualidade, taxonomia e desreplicação (os genomas baixados são mantidos) |
+| Download | `-j, --download-threads <n>` | 10 | simultaneous downloads (1-30) |
+| | `--decompress` | | decompresses the genomes (`.fna`); by default they stay compressed (`.fna.gz`) |
+| Contigs | `--min-contig-length <bp>` | 1000 | smaller contigs are removed |
+| Structure | `--max-contigs <n>` | 1000 | the genome must have fewer contigs than this |
+| | `--max-n-bases <n>` | 100000 | the genome must have fewer ambiguous bases (N) than this |
+| | `--min-n50 <bp>` | 5000 | minimum N50 |
+| Quality | `--min-completeness <%>` | 75 | minimum completeness (CheckM2) |
+| | `--max-contamination <%>` | 5 | maximum contamination (CheckM2) |
+| | `--skip-busco` | off | does not run BUSCO |
+| Taxonomy | `--use-gtdbtk-tree` | off | places in the GTDB tree the genomes that are not in the tables nor were classified by ANI (**needs > 200 GB of RAM**: queue `high_mem`) |
+| Dereplication | `--derep-method <m>` | `skder` | `skder` (by genetic identity, ANI) or `cidder` (by gene repertoire: clustering of the proteins with CD-HIT, default CiDDER parameters); see [skDER or CiDDER?](#skder-or-cidder) |
+| | `--derep-ani <%>` | 99.5 | skDER only (ignored, with a warning, with `--derep-method cidder`): identity (ANI) above which two genomes of the same taxon are redundant |
+| | `--derep-mode <mode>` | `greedy` | skDER only (ignored, with a warning, with `cidder`): `greedy` or `dynamic` (aligned fraction fixed at 90 %); `dynamic` leaves **fewer** representatives (it approaches one representative per group of similar genomes), but takes longer |
+| | `--filter-mge` | off | masks the mobile genetic elements (prophages and plasmids, predicted with PhiSpy) before comparing the genomes |
+| Export | `--export-all-hq` | off | exports to `GENOME-DATABASE` all the genomes approved in quality, not only the representatives |
+| Re-execution | `--force-curation` | | discards the clean genomes, the predicted genes and all the quality, taxonomy and dereplication results (the downloaded genomes are kept) |
 
-Os limites de qualidade são reaplicados a cada execução sobre os resultados já guardados: mudá-los não faz o CheckM2
-rodar de novo.
+The quality limits are reapplied at every run over the results already stored: changing them does not make CheckM2 run
+again.
 
-**Por que os MAGs usam o modo *single*:** um MAG é o genoma de um único organismo, e o modo *single* treina o Prodigal
-nele (prevê genes melhor que os modelos genéricos do modo *meta*, feito para sequências curtas demais para treinar ou
-para misturas de organismos, como contigs de um metagenoma não separados em *bins*). É também o que o GTDB-Tk faz.
-Só genomas com menos de 100 kpb vão para o modo *meta*.
+**Why MAGs use the *single* mode:** a MAG is the genome of a single organism, and the *single* mode trains Prodigal on
+it (it predicts genes better than the generic models of the *meta* mode, made for sequences too short to train or for
+mixtures of organisms, such as metagenome contigs not separated into bins). It is also what GTDB-Tk does. Only genomes
+with less than 100 kbp go to the *meta* mode.
 
-### Classificação taxonômica
+### Taxonomic classification
 
-Cada genoma de alta qualidade recebe a taxonomia do GTDB pelo primeiro destes métodos que o classificar (coluna
+Each high-quality genome receives the GTDB taxonomy from the first of these methods that classifies it (column
 `GTDB_CLASSIFICATION_METHOD`):
 
-| Método | Como |
+| Method | How |
 |---|---|
-| `GTDB_TABLE` | o genoma está nas tabelas do GTDB do banco de referência (pelo mesmo acesso, pelo par GCA/GCF ou por outra versão) |
-| `GTDBTK_ANI` | `gtdbtk ani_rep` (skani, sobre o genoma): o representante do GTDB mais próximo cumpre o critério de espécie do GTDB (ANI ≥ o raio de ANI da espécie, em geral 95 %, e fração alinhada ≥ 0,5). Usa pouca RAM; roda sempre que o GTDB-Tk e o `GTDBTK_DATA_PATH` existirem (senão, um aviso e o passo é pulado) |
-| `GTDBTK_TREE` | só com `--use-gtdbtk-tree`: `identify --genes` → `align` → `classify --genes` (posicionamento na árvore, a partir das proteínas do Pyrodigal). Precisa de muita RAM |
-| `NOT_CLASSIFIED` | nenhum dos anteriores: vai para `NON-CLASSIFIED-GENOMES-BY-GTDB.txt` e fica fora da hierarquia e da desreplicação |
+| `GTDB_TABLE` | the genome is in the GTDB tables of the reference database, by the **exact GenBank accession** (the `GCA_` itself, or the `GCA_` the `GCF_` is paired with): another version or only the accession number do not match. A GTDB `RS_` row is only valid if NCBI confirms that the GenBank and RefSeq assemblies are the same; if it says they are different, the match is ignored, with a warning, and the genome goes on to GTDB-Tk |
+| `GTDBTK_ANI` | `gtdbtk ani_rep` (skani, on the genome): the closest GTDB representative meets the GTDB species criterion (ANI ≥ the ANI radius of the species, usually 95 %, and aligned fraction ≥ 0.5). Uses little RAM; runs whenever GTDB-Tk and `GTDBTK_DATA_PATH` exist (otherwise, a warning and the step is skipped) |
+| `GTDBTK_TREE` | only with `--use-gtdbtk-tree`: `identify --genes` → `align` → `classify --genes` (placement in the tree, from the Pyrodigal proteins). Needs a lot of RAM |
+| `NOT_CLASSIFIED` | none of the previous: goes to `NON-CLASSIFIED-GENOMES-BY-GTDB.txt` and stays out of the hierarchy and of the dereplication |
 
-A tabela de metadados também recebe a **situação do genoma no GTDB**, lida da tabela do GTDB do banco de referência:
+The metadata table also receives the **situation of the genome in GTDB**, read from the GTDB table of the reference
+database:
 
-| Coluna | Conteúdo |
+| Column | Content |
 |---|---|
-| `GTDB_SPECIES_REPRESENTATIVE` | `yes` se o genoma é o representante da sua espécie no GTDB |
-| `GTDB_REPRESENTATIVE_GENOME` | acesso do representante da espécie (por ANI: o representante mais próximo) |
-| `GTDB_TYPE_MATERIAL` | material tipo (ex.: `type strain of species`); `NULL` quando não é |
-| `GTDB_TYPE_SPECIES_OF_GENUS` | `yes` se é a espécie-tipo do gênero |
+| `GTDB_SPECIES_REPRESENTATIVE` | `yes` if the genome is the representative of its species in GTDB |
+| `GTDB_REPRESENTATIVE_GENOME` | accession of the representative of the species (by ANI: the closest representative) |
+| `GTDB_TYPE_MATERIAL` | type material (e.g., `type strain of species`); `NULL` when it is not |
+| `GTDB_TYPE_SPECIES_OF_GENUS` | `yes` if it is the type species of the genus |
 
-Um genoma classificado por ANI não é representante (`no`); pela árvore ou não classificado, as quatro ficam `NULL`.
+A genome classified by ANI is not a representative (`no`); by the tree or not classified, the four are `NULL`.
 
-`GENOME-TAXONOMY/taxonomy-classification.tsv` mostra, para cada genoma, o método, a fonte (versão do GTDB, ou versão
-do GTDB-Tk e pacote de referência), o acesso encontrado na tabela do GTDB, o representante mais próximo, o ANI, a
-fração alinhada, **os limites usados** (`ANI_THRESHOLD`, `AF_THRESHOLD`), o método da árvore e uma nota explicando
-por que um genoma não foi classificado.
+`GENOME-TAXONOMY/taxonomy-classification.tsv` shows, for each genome, the method, the source (GTDB version, or GTDB-Tk
+version and reference package), the accession found in the GTDB table, the closest representative, the ANI, the aligned
+fraction, **the limits used** (`ANI_THRESHOLD`, `AF_THRESHOLD`), the tree method and a note explaining why a genome was
+not classified.
 
-Os resultados do ANI e da árvore ficam em cache (`GENOME-TAXONOMY/GTDBTK-RESULTS/`). Assim, depois de uma execução
-sem a árvore, **o mesmo comando com `--use-gtdbtk-tree` e a mesma pasta (`-o`)** só posiciona os genomas que ainda
-estão em `NON-CLASSIFIED-GENOMES-BY-GTDB.txt` (o resto é reaproveitado), atualiza as tabelas e a lista, e segue com
-a hierarquia e a desreplicação:
+The ANI and tree results are cached (`GENOME-TAXONOMY/GTDBTK-RESULTS/`). So, after a run without the tree, **the same
+command with `--use-gtdbtk-tree` and the same folder (`-o`)** only places the genomes that are still in
+`NON-CLASSIFIED-GENOMES-BY-GTDB.txt` (the rest is reused), updates the tables and the list, and goes on with the
+hierarchy and the dereplication:
 
 ```bash
-./main-prokfinder.sh run-on-cluster -o termofilos search-genomes --gtdb-taxon g__Thermus download-wf
-./main-prokfinder.sh run-on-cluster --queue high_mem --mem 256gb --cpus 32 -o termofilos \
+prokfinder run-on-cluster -o thermophiles search-genomes --gtdb-taxon g__Thermus download-wf
+prokfinder run-on-cluster --queue high_mem --mem 256gb --cpus 32 -o thermophiles \
     search-genomes --gtdb-taxon g__Thermus download-wf --use-gtdbtk-tree
 ```
 
-### skDER ou CiDDER?
+### skDER or CiDDER?
 
-O skDER é mais indicado quando a pergunta envolve propriedades do genoma como um todo ou a relação entre linhagens
-(tamanho, GC, filogenia, genoma core, estrutura populacional), por selecionar representantes com base na identidade de
-sequência, sem favorecer genomas por seu conteúdo gênico. O CiDDER é mais indicado quando o objetivo é amostrar a
-amplitude do repertório gênico de um táxon (genes acessórios, famílias gênicas associadas a linhagens ou habitats) com o
-menor número de genomas, mas não para estimar frequências gênicas ou a estrutura do pangenoma, pois sua seleção favorece
-genomas com genes raros.
+skDER is better when the question involves properties of the genome as a whole or the relationship between lineages
+(size, GC, phylogeny, core genome, population structure), because it selects representatives based on sequence
+identity, without favoring genomes for their gene content. CiDDER is better when the goal is to sample the breadth of
+the gene repertoire of a taxon (accessory genes, gene families associated with lineages or habitats) with the fewest
+genomes, but not to estimate gene frequencies or the structure of the pangenome, since its selection favors genomes
+with rare genes.
 
-O corte padrão do skDER (99,5 % de ANI, com 90 % de fração alinhada) só considera redundantes genomas **quase
-idênticos**: de propósito, vários genomas da mesma espécie podem ficar, o que preserva a diversidade entre linhagens. Para
-ter menos representantes, use `--derep-mode dynamic` (mais lento) ou baixe o `--derep-ani` (por exemplo, 95 é o limite
-usual de espécie).
+The default cutoff of skDER (99.5 % ANI, with 90 % aligned fraction) only considers **nearly identical** genomes
+redundant: on purpose, several genomes of the same species may stay, which preserves the diversity between lineages. To
+have fewer representatives, use `--derep-mode dynamic` (slower) or lower `--derep-ani` (for example, 95 is the usual
+species limit).
 
-**Representante mais próximo.** Os dois programas rodam com `--determine-clusters`, que não muda quais genomas são
-representativos, mas diz, para cada genoma, qual é o representativo mais próximo. As colunas `NEAREST_REPRESENTATIVE` (o
-acesso; o próprio genoma se ele for representativo ou o único da folha; vários separados por `;` em caso de empate) e
-`NEAREST_REPRESENTATIVE_SIMILARITY` (skDER: ANI em %; CiDDER: % dos grupos de proteínas do genoma que existem no
-representativo; 100 para os representativos) entram em `genome-metadata.tsv`. O status do GTDB do genoma
-(`GTDB_SPECIES_REPRESENTATIVE`, `GTDB_TYPE_MATERIAL`) está nas colunas de taxonomia e **não** muda a escolha dos
-representativos.
+**Closest representative.** Both programs run with `--determine-clusters`, which does not change which genomes are
+representative, but tells, for each genome, which representative is the closest. The columns
+`NEAREST_REPRESENTATIVE` (the accession; the genome itself if it is representative or the only one of the leaf;
+several separated by `;` in case of a tie) and `NEAREST_REPRESENTATIVE_SIMILARITY` (skDER: ANI in %; CiDDER: % of the
+protein groups of the genome that exist in the representative; 100 for the representatives) go to
+`genome-metadata.tsv`. The GTDB status of the genome (`GTDB_SPECIES_REPRESENTATIVE`, `GTDB_TYPE_MATERIAL`) is in the
+taxonomy columns and does **not** change the choice of the representatives.
 
-**CiDDER e os proteomas.** Com `--derep-method cidder`, o CiDDER lê as proteínas que o Pyrodigal já predisse (os genes
-são preditos uma única vez), mas só as dos **genes completos**: o CiDDER, quando prediz sozinho, usa o Pyrodigal com `-c`
-(sem genes parciais nas bordas dos contigs), então o Prokfinder roda o Pyrodigal uma segunda vez desse modo e grava
-`GENOME-GENES/COMPLETE-GENES/<ACESSO>.faa` (a coluna `PREDICTED_COMPLETE_GENES` conta esses genes; os `.faa` com
-genes completos e parciais, usados pelo CheckM2, BUSCO e GTDB-Tk, não mudam). Essa segunda predição é feita **sempre**,
-com qualquer método de desreplicação: os genes não fragmentados também servem como selo de qualidade do genoma em usos
-posteriores, como a anotação funcional. Isso exige o **CiDDER 1.3.7 ou mais novo**: o 1.3.6 (a versão do módulo `skder` do cluster)
-falha quando recebe só proteomas. Com um CiDDER mais antigo, o Prokfinder registra **um aviso** no log e entrega os
-genomas ao CiDDER, que então **prediz os genes de novo** (tabela de tradução 11, não os genes do Pyrodigal); o resumo da
-desreplicação mostra `CIDDER_INPUT = genomes`. Com o 1.3.7 ou mais novo, uma falha do CiDDER nas proteínas **não** é
-contornada: a linhagem fica `NOT_DEREPLICATED` e o motivo está no `cidder-console.log` dela.
+**CiDDER and the proteomes.** With `--derep-method cidder`, CiDDER reads the proteins that Pyrodigal already predicted
+(genes are predicted only once), but only those of the **complete genes**: CiDDER, when it predicts by itself, uses
+Pyrodigal with `-c` (no partial genes at the contig edges), so Prokfinder runs Pyrodigal a second time in that mode and
+writes `GENOME-GENES/COMPLETE-GENES/<ACCESSION>.faa` (the column `PREDICTED_COMPLETE_GENES` counts these genes; the
+`.faa` files with complete and partial genes, used by CheckM2, BUSCO and GTDB-Tk, do not change). This second
+prediction is made **always**, with any dereplication method: non-fragmented genes also serve as a quality seal of the
+genome in later uses, such as functional annotation. This requires **CiDDER 1.3.7 or newer**: 1.3.6 (the version of the
+`skder` module of the cluster) fails when it receives only proteomes. With an older CiDDER, Prokfinder logs **a
+warning** and hands the genomes to CiDDER, which then **predicts the genes again** (translation table 11, not the
+Pyrodigal genes); the dereplication summary shows `CIDDER_INPUT = genomes`. With 1.3.7 or newer, a CiDDER failure on
+the proteins is **not** worked around: the lineage stays `NOT_DEREPLICATED` and the reason is in its
+`cidder-console.log`.
 
 ---
 
-## run-on-cluster: execução no cluster (PBS)
+## run-on-cluster: running on the cluster (PBS)
 
-Em um cluster com o gerenciador de filas **PBS** (como o `cluster.dti.ufv.br` da UFV), o Prokfinder não deve rodar
-no nó de login: no cluster da UFV, qualquer comando que passe de **10 minutos** no nó de login é interrompido. Por
-isso, no cluster, coloque `run-on-cluster` antes dos outros sub-comandos:
+On a cluster with the **PBS** queue manager (like `cluster.dti.ufv.br` of UFV), Prokfinder should not run on the login
+node: on the UFV cluster, any command that exceeds **10 minutes** on the login node is interrupted. So, on the cluster,
+put `run-on-cluster` before the other sub-commands:
 
 ```bash
-cd ~/prokfinder-scripts                    # o job roda na pasta de onde foi submetido
-./main-prokfinder.sh run-on-cluster setup  # resultados em ./prokfinder-results (fora do git: .gitignore)
-./main-prokfinder.sh run-on-cluster --queue qtime --walltime 24:00:00 search-genomes -T 45:80 AND -O rod
-./main-prokfinder.sh run-on-cluster --queue high_mem --mem 256gb --cpus 32 download-wf --use-gtdbtk-tree
+cd ~/prokfinder-scripts                    # the job runs in the folder it was submitted from
+prokfinder run-on-cluster setup            # results in ./prokfinder-results (outside git: .gitignore)
+prokfinder run-on-cluster --queue qtime --walltime 24:00:00 search-genomes -T 45:80 AND -O rod
+prokfinder run-on-cluster --queue high_mem --mem 256gb --cpus 32 download-wf --use-gtdbtk-tree
 ```
 
-O que acontece:
+What happens:
 
-1. A linha de comando é conferida na hora (um filtro inválido dá erro antes de ir para a fila).
-2. O módulo [`modules/submit-prokfinder-pbs.sh`](modules/submit-prokfinder-pbs.sh) escreve
-   `<resultados>/PBS-JOBS/prokfinder_<data>_<hora>.pbs`, que carrega os módulos do cluster
-   (`module load seqkit checkm2 busco ncbi_datasets gtdbtk taxonkit skder`, além do `r` para os gráficos; o Python do
-   `skder` tem o `pyrodigal`; sem
-   `download-wf`, só `module load ncbi_datasets taxonkit`) e executa o
-   `main-prokfinder.sh` com a mesma linha de comando, sem o `run-on-cluster`, com `-p` e `--memory` iguais às CPUs e à
-   RAM do job. O `prokfinder.log` registra o job, o nó, a fila, as CPUs, a RAM e o walltime.
-3. O script é enviado à fila com `qsub` (se o `qsub` não existir, o Prokfinder sai com erro).
-4. O andamento da execução é escrito **enquanto o job roda** em `<resultados>/prokfinder.log` (acompanhe com
-   `tail -f <resultados>/prokfinder.log` e `qstat -u $USER`). A saída do próprio job,
-   `<resultados>/PBS-JOBS/prokfinder_<data>_<hora>.log`, só aparece **quando o job termina** (também em caso de erro).
-5. O código do job fica registrado em `<resultados>/PBS-JOBS/submitted-jobs.tsv`.
+1. The command line is checked right away (an invalid filter gives an error before going to the queue).
+2. The module [`modules/submit-prokfinder-pbs.sh`](modules/submit-prokfinder-pbs.sh) writes
+   `<results>/PBS-JOBS/prokfinder_<date>_<time>.pbs`, which loads the cluster modules
+   (`module load seqkit checkm2 busco ncbi_datasets gtdbtk taxonkit skder`, plus `r` for the graphs; the Python of
+   `skder` has `pyrodigal`; without `download-wf`, only `module load ncbi_datasets taxonkit`), makes the `prokfinder`
+   command available (the `bin/` of the installation in the `PATH`, or the `prokfinder` module when it was loaded at
+   submission; see [Installation](#on-a-cluster-or-server-pbs)) and runs `prokfinder` with the same command line,
+   without `run-on-cluster`, with `-p` and `--memory` equal to the CPUs and RAM of the job. `prokfinder.log` records
+   the job, the node, the queue, the CPUs, the RAM and the walltime.
+3. The script is sent to the queue with `qsub` (if `qsub` does not exist, Prokfinder exits with an error).
+4. The progress of the run is written **while the job runs** in `<results>/prokfinder.log` (follow it with
+   `tail -f <results>/prokfinder.log` and `qstat -u $USER`). The output of the job itself,
+   `<results>/PBS-JOBS/prokfinder_<date>_<time>.log`, only appears **when the job ends** (also on error).
+5. The job ID is recorded in `<results>/PBS-JOBS/submitted-jobs.tsv`.
 
-**Uma execução por pasta de resultados.** Dois processos escrevendo na mesma pasta corromperiam os resultados.
-Antes de submeter ou executar, o Prokfinder procura na pasta (`-o`):
+**One run per results folder.** Two processes writing to the same folder would corrupt the results. Before submitting
+or running, Prokfinder looks in the folder (`-o`) for:
 
-- jobs registrados em `PBS-JOBS/submitted-jobs.tsv` que ainda estão na fila ou rodando (`qstat`);
-- uma execução fora do PBS (por exemplo, no nó de login), marcada em `<resultados>/.prokfinder-running` (apagado
-  quando a execução termina, também com erro ou `qdel`).
+- jobs recorded in `PBS-JOBS/submitted-jobs.tsv` that are still queued or running (`qstat`);
+- a run outside PBS (for example, on the login node), marked in `<results>/.prokfinder-running` (deleted when the run
+  ends, also with an error or `qdel`).
 
-Se encontrar uma, mostra qual é e pergunta se deve cancelá-la (`qdel <job>`, ou `kill <PID>` para um processo da
-mesma máquina) e seguir com a nova execução. Sem confirmação (ou fora de um terminal, como dentro de um job), o
-Prokfinder para e sugere cancelar a outra execução ou usar outra pasta de resultados (`-o <dir>`). Uma execução em
-outra máquina sem PBS não pode ser conferida: se ela não estiver mais rodando, apague `.prokfinder-running`.
-`run-on-cluster --dry-run` e `--test` não são conferidos (só escrevem o `.pbs`).
+If it finds one, it shows which one and asks whether to cancel it (`qdel <job>`, or `kill <PID>` for a process of the
+same machine) and go on with the new run. Without confirmation (or outside a terminal, as inside a job), Prokfinder
+stops and suggests canceling the other run or using another results folder (`-o <dir>`). A run on another machine
+without PBS cannot be checked: if it is no longer running, delete `.prokfinder-running`. `run-on-cluster --dry-run` and
+`--test` are not checked (they only write the `.pbs`).
 
-| Opção | Padrão | Descrição |
+| Option | Default | Description |
 |---|---|---|
-| `--queue <fila>` | `roteamento` | fila de submissão (ver abaixo) |
-| `--mem <ram>` | `20gb` | memória RAM (`20gb`, `24000mb` ou só o número em GB); **mínimo 4 GB, e 8 GB com `download-wf`**. O CheckM2 usou 17,3 GB com 166 genomas: de 8 a 18 GB ele roda com `--lowmem` (mais lento, com aviso). Na fila `roteamento`, os nós têm ~22,95 GB: pedir no máximo `22gb` |
-| `--cpus <n>` | 20 | CPUs do job (**mínimo 4**) |
+| `--queue <queue>` | `roteamento` | submission queue (see below) |
+| `--mem <ram>` | `20gb` | RAM (`20gb`, `24000mb` or just the number in GB); **minimum 4 GB, and 23 GB with `download-wf`** (default 23 GB with `download-wf`): the GTDB-Tk ANI classification used 22 GB and has no low-memory mode. CheckM2 used 17.3 GB with 166 genomes and, with less than 18 GB, runs with `--lowmem` (slower, with a warning). In the `roteamento` queue, the limit is 24024 MB per job (the nodes have 23.5 GiB; `hinfo` shows 22.95 because it reads `kb` as 1000 bytes): `23gb` fits, `24gb` does not |
+| `--cpus <n>` | 20 | CPUs of the job (**minimum 4**) |
 
-O PBS mata o job que usa mais CPUs ou RAM do que pediu. Por isso os programas usam as CPUs (`-p`) e a RAM
-(`--memory`) do job, e o Prokfinder recusa um `-p` ou `--memory` maior que `--cpus` ou `--mem`.
-| `--walltime <HH:MM:SS>` | `2160:00:00` (`72:00:00` na `qtime`) | tempo máximo do job |
-| `--test` | | envia só um job curto (fila `qtime`, 1 h: carregar os módulos, sobretudo o `busco`, leva mais de 15 min) que carrega os módulos e mostra a versão de cada programa |
-| `--dry-run` | | só escreve o `.pbs`, sem submeter |
+PBS kills a job that uses more CPUs or RAM than it asked for. So the programs use the CPUs (`-p`) and the RAM
+(`--memory`) of the job, and Prokfinder refuses a `-p` or `--memory` larger than `--cpus` or `--mem`.
 
-| Fila | Uso | Limites |
+| Option | Default | Description |
 |---|---|---|
-| `qtime` | testes e execuções curtas | walltime obrigatório, no máximo 72:00:00; até 24024 MB por job |
-| `roteamento` | execuções comuns (padrão) | até 24024 MB por job; walltime até 2160:00:00 |
-| `high_mem` | execuções com muita memória (ex.: `--use-gtdbtk-tree`) | no mínimo 25 GB; até 512 GB e 64 CPUs por usuário; 2 jobs rodando |
+| `--walltime <HH:MM:SS>` | `2160:00:00` (`72:00:00` in `qtime`) | maximum run time of the job |
+| `--test` | | sends only a short job (queue `qtime`, 1 h: loading the modules, above all `busco`, takes more than 15 min) that loads the modules and shows the version of each program |
+| `--dry-run` | | only writes the `.pbs`, without submitting |
 
-Os limites de cada fila são conferidos antes da submissão. A `NCBI_API_KEY` é repassada pelo `qsub` e nunca é
-gravada no arquivo `.pbs`.
+| Queue | Use | Limits |
+|---|---|---|
+| `qtime` | tests and short runs | walltime required, at most 72:00:00; up to 24024 MB per job |
+| `roteamento` | usual runs (default) | up to 24024 MB per job; walltime up to 2160:00:00 |
+| `high_mem` | runs with a lot of memory (e.g., `--use-gtdbtk-tree`) | at least 25 GB; up to 512 GB and 64 CPUs per user; 2 running jobs |
+
+The limits of each queue are checked before the submission. `NCBI_API_KEY` is passed by `qsub` and is never written to
+the `.pbs` file.
 
 ---
 
-## Estrutura de saída
+## Output structure
 
-Bancos de referência (compartilhados, `--refdb-dir`):
+Reference databases (shared, `--refdb-dir`):
 
 ```
 ~/prokfinder-refdb/
 ├── NCBI/
-│   ├── BACTERIA-NCBI-GENOMES/fetch.txt                # só o manifesto, não os FASTA
-│   ├── BACTERIA-NCBI-METADATA/{genbank,refseq}-metadata.tsv   # tabelas usadas na busca (campos selecionados)
+│   ├── BACTERIA-NCBI-GENOMES/fetch.txt                # only the manifest, not the FASTA
+│   ├── BACTERIA-NCBI-METADATA/{genbank,refseq}-metadata.tsv   # tables used in the search (selected fields)
 │   ├── ARCHAEA-NCBI-GENOMES/  ARCHAEA-NCBI-METADATA/
-│   └── TAXDUMP/                                       # taxonomia NCBI (rank dos TaxIDs do BacDive, no setup)
+│   └── TAXDUMP/                                       # NCBI taxonomy (setup; used to normalize the TaxIDs and in the TaxID search)
 ├── BACDIVE/
-│   ├── BACDIVE-DOWNLOAD-BRUTE/                        # JSON da API (batch_*.jsonl) e lista de IDs
+│   ├── BACDIVE-DOWNLOAD-BRUTE/                        # JSON of the API (batch_*.jsonl) and list of IDs
 │   └── BACDIVE-FORMATTED-TSV/
-│       ├── BACDIVE_DATA_FORMATTED.tsv                 # uma linha por cepa, todas as referências
-│       ├── BACDIVE_CONCATENATED_REFERENCES_FOR_STRAIN.tsv   # referências de cada cepa unidas
-│       └── BACDIVE_CONCATENATED_STRAINS_FOR_SPECIES.tsv     # cepas de cada TaxID unidas (usada na busca)
+│       ├── BACDIVE_DATA_FORMATTED.tsv                 # one row per strain, all the references
+│       ├── BACDIVE_CONCATENATED_REFERENCES_FOR_STRAIN.tsv   # references of each strain joined
+│       └── BACDIVE_CONCATENATED_STRAINS_FOR_SPECIES.tsv     # strains of each species joined (made in the normalization; used in the search)
 └── GTDB/
-    ├── {ARCHAEA,BACTERIA}-GTDB-TAXONOMY/              # ar53/bac120_taxonomy (bruto + formatado)
-    └── {ARCHAEA,BACTERIA}-GTDB-METADATA/              # ar53/bac120_metadata (bruto + formatado)
+    ├── {ARCHAEA,BACTERIA}-GTDB-TAXONOMY/              # ar53/bac120_taxonomy (raw + formatted)
+    └── {ARCHAEA,BACTERIA}-GTDB-METADATA/              # ar53/bac120_metadata (raw + formatted)
 ```
 
-Resultados de uma execução (`-o`/`--output-dir`):
+Results of a run (`-o`/`--output-dir`):
 
 ```
 prokfinder-results/
 ├── prokfinder.log
-├── SEARCH-GENOMES-COMPLETED.txt                       # checkpoint da busca (necessário para o download-wf)
-├── SEARCH-GENOMES-ERRORS.tsv                          # valores e filtros inválidos da busca (só quando houver)
-├── .prokfinder-running                                # execução em andamento (host, PID, job); apagado no fim
-├── PBS-JOBS/                                          # scripts .pbs, logs e submitted-jobs.tsv (só com run-on-cluster)
+├── SEARCH-GENOMES-COMPLETED.txt                       # checkpoint of the search (required by download-wf)
+├── SEARCH-GENOMES-ERRORS.tsv                          # invalid values and filters of the search (only when there are any)
+├── .prokfinder-running                                # run in progress (host, PID, job); deleted at the end
+├── PBS-JOBS/                                          # .pbs scripts, logs and submitted-jobs.tsv (only with run-on-cluster)
 └── OUTPUT/
     ├── genome-selection-query.txt
-    ├── GENOME-METADATA/genome-metadata.tsv            # tabela única, com as colunas de todas as etapas
+    ├── GENOME-METADATA/genome-metadata.tsv            # single table, with the columns of all the steps
     ├── GENOME-FILES/
-    │   ├── raw_genomes/<ACESSO>.fna                   # FASTA completo
-    │   └── clean_genomes/<ACESSO>.fna                 # sem contigs pequenos, ordenados e renomeados
-    ├── GENOME-GENES/                                  # <ACESSO>.faa/.ffn/.gff (Pyrodigal) e gene-prediction.tsv
+    │   ├── raw_genomes/<ACCESSION>.fna                # complete FASTA
+    │   └── clean_genomes/<ACCESSION>.fna              # without small contigs, sorted and renamed
+    ├── GENOME-GENES/                                  # <ACCESSION>.faa/.ffn/.gff (Pyrodigal) and gene-prediction.tsv
     ├── GENOME-QUALITY/                                # genome-structure.tsv (seqkit), genome-quality.tsv (CheckM2, BUSCO)
-    ├── GENOME-TAXONOMY/                               # genome-taxonomy.tsv, taxonomy-classification.tsv (método de
-    │                                                  # cada genoma), NON-CLASSIFIED-GENOMES-BY-GTDB.txt, GTDBTK-RESULTS/
-    │                                                  # e genome-domain-ncbi.tsv (domínio de cada genoma pelo NCBI)
+    ├── GENOME-TAXONOMY/                               # genome-taxonomy.tsv, taxonomy-classification.tsv (method of
+    │                                                  # each genome), NON-CLASSIFIED-GENOMES-BY-GTDB.txt, GTDBTK-RESULTS/
+    │                                                  # and genome-domain-ncbi.tsv (domain of each genome by NCBI)
     ├── GENOME-DIR-HIERARCHY/
-    │   └── Domínio/Filo/Classe/Ordem/Família/Gênero/Espécie/
-    │       └── genomes-files-symlink.txt              # acessos e caminhos dos genomas do táxon
-    ├── GENOME-DEREPLICATION/                          # todos os resultados da desreplicação, num só lugar
-    │   ├── dereplication-summary.tsv                  # uma linha por linhagem (ver abaixo)
-    │   ├── representative-genomes.tsv                 # acesso e linhagem de cada genoma representativo
-    │   ├── genome-dereplication.tsv                   # uma linha por genoma (representativo: yes/no)
-    │   └── RUNS/Domínio/.../Espécie/                  # saída bruta do skDER/CiDDER de cada linhagem (cache)
-    ├── GENOME-DATABASE/                               # banco final autocontido (pode ser movido e compartilhado)
-    │   ├── genomes/<ACESSO>.fna.gz                    # hard link do genoma limpo (cópia se não der)
-    │   ├── proteins/<ACESSO>.faa.gz                   # proteínas do Pyrodigal
-    │   ├── genes/<ACESSO>.gff.gz                      # genes do Pyrodigal
-    │   ├── genome-database-metadata.tsv               # só os genomas exportados, com caminhos relativos
-    │   ├── versions.tsv, parameters.tsv               # cópias dos de FINAL-RESULTS
-    │   ├── README.txt                                 # o que é cada arquivo e como citar
-    │   └── MD5SUMS.txt                                # conferir com: md5sum -c MD5SUMS.txt
+    │   └── Domain/Phylum/Class/Order/Family/Genus/Species/
+    │       └── genomes-files-symlink.txt              # accessions and paths of the genomes of the taxon
+    ├── GENOME-DEREPLICATION/                          # all the dereplication results, in one place
+    │   ├── dereplication-summary.tsv                  # one row per lineage (see below)
+    │   ├── representative-genomes.tsv                 # accession and lineage of each representative genome
+    │   ├── genome-dereplication.tsv                   # one row per genome (representative: yes/no)
+    │   └── RUNS/Domain/.../Species/                   # raw output of skDER/CiDDER of each lineage (cache)
+    ├── GENOME-DATABASE/                               # final self-contained database (can be moved and shared)
+    │   ├── genomes/<ACCESSION>.fna.gz                 # hard link of the clean genome (copy if not possible)
+    │   ├── proteins/<ACCESSION>.faa.gz                # Pyrodigal proteins
+    │   ├── genes/<ACCESSION>.gff.gz                   # Pyrodigal genes
+    │   ├── genome-database-metadata.tsv               # only the exported genomes, with relative paths
+    │   ├── versions.tsv, parameters.tsv               # copies of the ones in FINAL-RESULTS
+    │   ├── README.txt                                 # what each file is and how to cite
+    │   └── MD5SUMS.txt                                # check with: md5sum -c MD5SUMS.txt
     └── FINAL-RESULTS/
-        ├── high-quality-selected-genomes.txt          # acessos + caminho do FASTA dos genomas finais
+        ├── high-quality-selected-genomes.txt          # accessions + FASTA path of the final genomes
         ├── high-quality-selected-genomes-metadata.txt
-        ├── versions.tsv                               # programas e bancos desta execução (COMPONENT, TYPE, VERSION, SOURCE, CITATION)
-        ├── parameters.tsv                             # linha de comando, consulta e valor efetivo de cada opção (PARAMETER, VALUE)
-        ├── genomes-left-out.tsv                       # genomas fora da lista final por falha (NOT_CLASSIFIED, NOT_DEREPLICATED) e o que fazer
+        ├── versions.tsv                               # programs and databases of this run (COMPONENT, TYPE, VERSION, SOURCE, CITATION)
+        ├── parameters.tsv                             # command line, query and effective value of each option (PARAMETER, VALUE)
+        ├── genomes-left-out.tsv                       # genomes left out of the final list by failure (NOT_CLASSIFIED, NOT_DEREPLICATED) and what to do
         └── STATISTICS/
-            ├── TABLES/   # funil de seleção, QC, genomas por táxon, tabela de todos os procariotos
-            └── GRAPHS/   # gráficos (R)
+            ├── TABLES/   # selection funnel, QC, genomes per taxon, table of all the prokaryotes
+            └── GRAPHS/   # graphs (R)
 ```
 
-`FINAL-RESULTS/versions.tsv` e `parameters.tsv` registram o que produziu o resultado (versões instaladas no momento
-da execução, bancos de referência com a origem do pacote, linhagens do BUSCO e valores efetivos das opções, inclusive
-os padrões); citem-nos no método do trabalho.
+`FINAL-RESULTS/versions.tsv` and `parameters.tsv` record what produced the result (versions installed at the time of
+the run, reference databases with the origin of the package, BUSCO lineages and effective values of the options,
+including the defaults); cite them in the methods of your work.
 
-`GENOME-DATABASE/` é o produto do `download-wf`: só tem arquivos (sem links simbólicos para a execução), então a
-pasta inteira pode ser copiada ou movida e conferida com `md5sum -c MD5SUMS.txt`. Por padrão leva os representantes
-da desreplicação; com `--export-all-hq`, todos os genomas aprovados na qualidade (a coluna `REPRESENTATIVE_GENOME` de
-`genome-database-metadata.tsv` diz quais são os representantes). Os genomas já comprimidos entram por *hard link*
-(quase sem espaço extra, quando origem e destino estão no mesmo sistema de arquivos); com `--decompress` o arquivo é
-comprimido de novo. Numa nova execução só entram os genomas novos ou alterados, e os que saíram da lista são removidos.
+`GENOME-DATABASE/` is the product of `download-wf`: it only has files (no symbolic links to the run), so the whole
+folder can be copied or moved and checked with `md5sum -c MD5SUMS.txt`. By default it holds the representatives of the
+dereplication; with `--export-all-hq`, all the genomes approved in quality (the column `REPRESENTATIVE_GENOME` of
+`genome-database-metadata.tsv` tells which are the representatives). Genomes that are already compressed enter by
+*hard link* (almost no extra space, when source and destination are in the same file system); with `--decompress` the
+file is compressed again. In a new run only the new or changed genomes enter, and the ones that left the list are
+removed.
 
-`GENOME-DEREPLICATION/dereplication-summary.tsv` resume a desreplicação, uma linha por linhagem (o diretório-folha da
-hierarquia):
+`GENOME-DEREPLICATION/dereplication-summary.tsv` summarizes the dereplication, one row per lineage (the leaf directory
+of the hierarchy):
 
-| Coluna | Conteúdo |
+| Column | Content |
 |---|---|
-| `TAXONOMIC_LINEAGE` / `TAXONOMIC_LEAF_RANK` | linhagem GTDB (`Bacteria;Pseudomonadota;...;Escherichia_coli`) e o rank da folha |
-| `GENOMES_BEFORE_DEREPLICATION` / `GENOMES_AFTER_DEREPLICATION` | número de genomas antes e depois (representativos) |
-| `REPRESENTATIVE_GENOMES` | acessos dos representativos, separados por `;` |
-| `DEREPLICATION_SOFTWARE` | `skder`, `cidder` ou `NONE` (linhagem com um só genoma) |
-| `SKDER_MODE` / `SKDER_ANI_CUTOFF` | modo (`greedy`/`dynamic`) e ANI de corte do skDER |
-| `CIDDER_INPUT` | `proteomes` (proteínas do Pyrodigal) ou `genomes` (CiDDER < 1.3.7, que não lê proteomas e prediz os genes de novo) |
-| `MGE_FILTERED` / `MGE_SOFTWARE` | se os elementos genéticos móveis foram mascarados (`--filter-mge`) e com qual programa (PhiSpy) |
-| `DEREPLICATION_STATUS` | `DEREPLICATED`, `SINGLE_GENOME` ou `FAILED` |
+| `TAXONOMIC_LINEAGE` / `TAXONOMIC_LEAF_RANK` | GTDB lineage (`Bacteria;Pseudomonadota;...;Escherichia_coli`) and the rank of the leaf |
+| `GENOMES_BEFORE_DEREPLICATION` / `GENOMES_AFTER_DEREPLICATION` | number of genomes before and after (representatives) |
+| `REPRESENTATIVE_GENOMES` | accessions of the representatives, separated by `;` |
+| `DEREPLICATION_SOFTWARE` | `skder`, `cidder` or `NONE` (lineage with a single genome) |
+| `SKDER_MODE` / `SKDER_ANI_CUTOFF` | mode (`greedy`/`dynamic`) and ANI cutoff of skDER |
+| `CIDDER_INPUT` | `proteomes` (Pyrodigal proteins) or `genomes` (CiDDER < 1.3.7, which does not read proteomes and predicts the genes again) |
+| `MGE_FILTERED` / `MGE_SOFTWARE` | whether the mobile genetic elements were masked (`--filter-mge`) and with which program (PhiSpy) |
+| `DEREPLICATION_STATUS` | `DEREPLICATED`, `SINGLE_GENOME` or `FAILED` |
 
-Os genomas limpos nunca saem de `clean_genomes/`: a hierarquia taxonômica e as listas finais guardam os caminhos.
-O diretório-folha de um genoma é o menor rank conhecido (espécie ou, se ela não for conhecida, gênero, família...).
-Genomas sem taxonomia GTDB não entram na hierarquia.
+Clean genomes never leave `clean_genomes/`: the taxonomic hierarchy and the final lists keep the paths. The leaf
+directory of a genome is the lowest known rank (species or, if it is not known, genus, family...). Genomes without GTDB
+taxonomy do not enter the hierarchy.
 
 ---
 
-## Re-execução
+## Re-execution
 
-O Prokfinder pode ser executado de novo sem refazer o que já foi concluído:
+Prokfinder can be run again without redoing what was already finished:
 
-| Etapa | O que é reaproveitado | Para forçar |
+| Step | What is reused | To force |
 |---|---|---|
-| `setup` | bancos baixados só uma vez (checkpoint `COMPLETED-DOWNLOAD.txt`); downloads interrompidos são retomados | `setup --from-source` (atualização completa) |
-| `search-genomes` | busca reaproveitada quando os filtros e os bancos não mudaram (checkpoint `SEARCH-GENOMES-COMPLETED.txt`) | `search-genomes --force-selection` |
-| `download-wf` | genomas já baixados; contigs, seqkit, genes, CheckM2, BUSCO e GTDB-Tk (ANI e árvore) por genoma; skDER/CiDDER por táxon (quando a lista de genomas e os parâmetros não mudaram) | `download-wf --force-curation` |
+| `setup` | databases downloaded only once (checkpoint `COMPLETED-DOWNLOAD.txt`); interrupted downloads are resumed | `setup --from-source` (full update) |
+| `search-genomes` | search reused when the filters and the databases did not change (checkpoint `SEARCH-GENOMES-COMPLETED.txt`) | `search-genomes --force-selection` |
+| `download-wf` | genomes already downloaded; contigs, seqkit, genes, CheckM2, BUSCO and GTDB-Tk (ANI and tree) per genome; skDER/CiDDER per taxon (when the list of genomes and the parameters did not change) | `download-wf --force-curation` |
 
 ---
 
-## Executando um módulo isoladamente
+## Running a module on its own
 
-Cada módulo é independente e mostra seu uso com `-h`. Exemplo: refazer só a formatação do BacDive a partir do JSON
-já baixado.
+Each module is independent and shows its usage with `-h`. Example: redo only the BacDive formatting from the JSON
+already downloaded.
 
 ```bash
 modules/download-reference-db-bacdive.sh -o ~/prokfinder-refdb/BACDIVE --skip-download
 ```
 
-Sem o `main-prokfinder.sh`, cada módulo grava seu próprio arquivo `.log` na pasta de saída.
+Without `main-prokfinder.sh`, each module writes its own `.log` file in the output folder.
 
 ---
 
-## Limitações conhecidas
+## Known limitations
 
-- O posicionamento na árvore do GTDB-Tk precisa de muita RAM (> 200 GB com o pacote completo), por isso só roda com
-  `--use-gtdbtk-tree`; a classificação por ANI (`ani_rep`) usa pouca RAM e roda por padrão.
-- Nem todo táxon do GTDB tem correspondência com o NCBI. O filtro `--gtdb-taxon` busca por nome e o vínculo entre
-  os dois bancos é feito pelo código de acesso.
-- A extração do BacDive foi reescrita em Bash a partir do script #1 do BactoTraits (originalmente em R); um intervalo
-  como "5-30 °C" é guardado apenas pelos extremos (5:30).
+- The placement in the GTDB-Tk tree needs a lot of RAM (> 200 GB with the full package), so it only runs with
+  `--use-gtdbtk-tree`; the ANI classification (`ani_rep`) uses little RAM and runs by default.
+- Not every GTDB taxon has a correspondence with NCBI. The `--gtdb-taxon` filter searches by name and the link between
+  the two databases is made by the accession.
+- The BacDive extraction was rewritten in Bash from script #1 of BactoTraits (originally in R); an interval like
+  "5-30 °C" is stored only by its extremes (5:30).
 
-## Como citar
+## How to cite
 
-Cite o Prokfinder ([`CITATION.cff`](CITATION.cff)) **e também as ferramentas e os bancos que ele usou**: NCBI
-Datasets, BacDive, GTDB (dados CC BY-SA 4.0, a atribuição é obrigatória), SeqKit, Pyrodigal/Prodigal, CheckM2, BUSCO,
-GTDB-Tk, skani, skDER ou CiDDER. As referências completas estão em [`CITATIONS.md`](CITATIONS.md), junto com as
-inspirações do Prokfinder (BactoTraits e Bactopia). Os componentes de cada execução, com versão e DOI (coluna
-`CITATION`), ficam em `FINAL-RESULTS/versions.tsv` e no `GENOME-DATABASE/versions.tsv`.
+Cite Prokfinder ([`CITATION.cff`](CITATION.cff)) **and also the tools and databases it used**: NCBI Datasets, BacDive,
+GTDB (CC BY-SA 4.0 data, attribution is mandatory), SeqKit, Pyrodigal/Prodigal, CheckM2, BUSCO, GTDB-Tk, skani, skDER
+or CiDDER. The complete references are in [`CITATIONS.md`](CITATIONS.md), together with the inspirations of Prokfinder
+(BactoTraits and Bactopia). The components of each run, with version and DOI (column `CITATION`), are in
+`FINAL-RESULTS/versions.tsv` and in `GENOME-DATABASE/versions.tsv`.
 
-## Próximos passos
+## Next steps
 
-- Construção de um banco de k-mers dos genomas finais (ex.: `kounta`).
-- Análises do banco em R.
+- Construction of a k-mer database of the final genomes (e.g., `kounta`).
+- Analyses of the database in R.

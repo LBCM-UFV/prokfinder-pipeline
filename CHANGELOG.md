@@ -8,6 +8,122 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
 
 ## [Unreleased]
 
+### Added
+- The `prokfinder` command. `install.sh` links `<prefix>/bin/prokfinder` (default `~/.local/bin`) to `main-prokfinder.sh`
+  (`--add-to-path` writes a block in `~/.bashrc` that does not repeat entries, `--uninstall` removes the link and the block,
+  and a `prokfinder` that it did not create is never overwritten). `--container docker|singularity|apptainer [--image <image>]`
+  installs a wrapper that runs the image instead. The repository has a link `bin/prokfinder`, a modulefile template
+  (`modulefiles/prokfinder/0.5.0`) and `docker/prokfinder-singularity.sh` (Singularity/Apptainer with the same bindings as
+  `prokfinder-docker.sh`, `unset SINGULARITY_HOME`, `module load` when the program is not in the PATH). The Docker image has
+  `/usr/local/bin/prokfinder`.
+- The job written by `run-on-cluster` puts `<repository>/bin` in the `PATH` (or loads the `prokfinder` module that was loaded at
+  submission), stops with a clear message if `prokfinder` is not found, and runs `prokfinder <arguments>`.
+- `docker/make-lockfiles.sh [<environment> ...]` and `docker/lock/*.lock`: the Docker image installs explicit lockfiles (exact package
+  URLs and MD5), solved from `docker/env-*.yml`, so every build has the same packages. Static tests check that each
+  `env-*.yml` pins its programs and that the lockfiles have them.
+- The Docker image pins seqkit 2.14.0, skDER/CiDDER 1.3.9, Pyrodigal 3.7.1, NCBI Datasets 18.41.1, taxonkit 0.20.0,
+  CheckM2 1.1.0 (with TensorFlow 2.17.0: 2.18.0 dies with "Illegal instruction" on the cluster nodes without AVX), BUSCO 6.1.0
+  and GTDB-Tk 2.8.0 (it accepts only the GTDB r232 reference package). After updating the programs, run again with `--force-curation`: the per-genome caches do not
+  record the version of the tool.
+- `GENOME_ORIGIN` in the NCBI tables (`isolate`, `environmental`, `unclassified`) and the filter `--genome-origin` (several values
+  separated by commas). `environmental` is a genome of an environmental sample, in general of an organism never cultivated, that was
+  resolved as a mag or as a sag (the assembly notes say "derived from metagenome"); `unclassified` is a sag whose notes do not say
+  whether it comes from a culture or from the environment; `isolate` has neither note (NCBI format 5 -> 6).
+- `setup --from-zenodo` (only installs or updates the Zenodo databases) and `setup --update-taxdump-file` (only
+  downloads the current NCBI taxdump and normalizes the NCBI TaxIDs again). The three options of `setup` are
+  alternatives.
+- Module `normalize-ncbi-taxids.sh`: downloads the NCBI taxdump into `<refdb>/NCBI/TAXDUMP` (replaced as a whole, under
+  a lock) and checks the NCBI TaxIDs of the NCBI and BacDive tables against it. The result is written next to the
+  tables (`<source>-taxid-status.tsv`, `bacdive-taxid-status.tsv`, with `TAXID_STATUS` CURRENT/MERGED/DELETED/INVALID,
+  the current TaxID, `RANK`, `UPDATED_RANK` and `UPDATED_ORGANISM_NAME`); the species is the lowest level of the
+  mapping: a TaxID below species (strain, subspecies, no rank) becomes the TaxID of its species (`TAXID` is always the
+  original, `RANK` the original rank). A DELETED or INVALID TaxID is rescued by the organism name, or by the species name
+  of BacDive (RESCUED/AMBIGUOUS/UNRESOLVED), and listed in `NCBI/taxid-unresolved.tsv`. The checkpoint
+  `TAXID-NORMALIZATION-COMPLETED.txt` is written last. `search-genomes` holds a shared lock on
+  `<refdb>/.taxdump.lock` while it reads the taxdump and the status tables, so it waits for a normalization in progress
+  (and checks the checkpoint again after getting the lock).
+- The NCBI tables have the paired assembly of the other database (`ASSEMBLY_PAIRED_ASSEMBLY_ACCESSION`,
+  `ASSEMBLY_PAIRED_ASSEMBLY_REFSEQ_GENBANK_ARE_DIFFERENT`, and `NCBI_REFSEQ_ASSEMBLY_ACCESSION` in the GenBank table or
+  `NCBI_GENBANK_ASSEMBLY_ACCESSION` in the RefSeq table; NULL when there is none or when NCBI says they are different).
+- The NCBI tables have the BioProjects of the assembly (`ASSEMBLY_BIOPROJECT_LINEAGE_ACCESSION`) and of its BioSample
+  (`ASSEMBLY_BIOSAMPLE_BIOPROJECT_ACCESSION`), several accessions joined with `;`; they reach `genome-metadata.tsv`
+  and `GENOME-DATABASE/` (NCBI format 4 → 5).
+- `search-genomes` writes `NCBI_TAXID_STATUS`, `NCBI_UPDATED_TAXID`, `NCBI_UPDATED_RANK` and
+  `NCBI_UPDATED_ORGANISM_NAME` (the normalized NCBI TaxID) in the genome metadata, and `NCBI_SPECIES_IN_BACDIVE` (TRUE
+  when the species of the genome has a row in BacDive; above species, when a species below its TaxID has one). The NCBI
+  taxdump date is recorded in `versions.tsv` (`ncbi-taxdump`, with its citation).
+- BacDive tables: `species` column (the species name; it also rescues the DELETED TaxIDs of BacDive); the traits divided
+  in classes have one column per class, `<trait>_<class>` (46 columns, shares from 0 to 1); `*_range` is split in
+  `*_range_min` and `*_range_max`; each record without `@ref` is a reference of its own (before, all of them were one
+  reference); salinity in g/L and molar is converted to % (before, it was dropped); biosafety levels 1 to 4 only (BacDive
+  format 4 → 5). The strains are merged by the current species by the normalization, which writes
+  `BACDIVE_CONCATENATED_STRAINS_FOR_SPECIES.tsv` (before, the BacDive module wrote it by raw TaxID: merged TaxIDs
+  overwrote one another).
+
+### Changed
+- `README.md` is now written in English (it was in Portuguese), with new installation sections (git clone, cluster, shared
+  module, Docker, Singularity/Apptainer, uninstall and common problems). The examples and the messages that suggested a
+  command (`Run: prokfinder setup`, `Use prokfinder run-on-cluster -h`) use `prokfinder`; `main-prokfinder.sh` still works.
+- `main-prokfinder.sh` resolves its own folder with `readlink -f`, so it works when called through a link.
+- The ready-made reference databases are published on zenodo.org (version 2026.11, record 24636571: NCBI format 6, BacDive format 5, GTDB format 5, release 232) and
+  `refdb-zenodo.tsv` points to them, so `setup` works again without `--from-source`. The packages of format 3 are gone from the registry.
+- The GTDB taxonomy from the tables is matched by the exact GenBank accession only: `assign-taxonomy-gtdb.sh` uses the GCA_ of the
+  genome (its own, or the one its GCF_ is paired with: `NCBI_GENBANK_ASSEMBLY_ACCESSION` of `genome-metadata.tsv`, new option `-m`)
+  against the new column `GTDB_NCBI_GENBANK_ASSEMBLY_ACCESSION` of the GTDB taxonomy tables (GTDB format 4 -> 5; `setup` formats the
+  tables again from the files already downloaded). The `PAIRED_ACCESSION` and `OTHER_VERSION` matches are gone (`GTDB_TABLE_MATCH`
+  is `EXACT`): GenBank and RefSeq are different genomes. A GTDB row `RS_` (a RefSeq genome) is used only when NCBI confirms the pair;
+  when it says that the GenBank and the RefSeq assemblies are different, the match is ignored, with a warning, and the genome goes to
+  GTDB-Tk (`ani_rep`).
+- `search-genomes` maps an accession of the other database to its pair: with `-s genbank` a GCF_ becomes the GCA_ it is paired
+  with, with `-s refseq` a GCA_ becomes its GCF_ (the exact accession of the reference tables, never by the number alone). The same
+  genome asked by both accessions is one row. An accession without a pair (`NO_PAIR`), whose pair NCBI says is different
+  (`PAIR_DIFFERENT`) or that is not in the table (`NOT_IN_TABLE`) is not selected, with a warning, and is listed in
+  `GENOME-METADATA/accessions-not-selected.tsv`. The metadata table has `REQUESTED_ACCESSION` (the accession asked, when it was
+  replaced) and, with `-s genbank`, `NCBI_GENBANK_ASSEMBLY_ACCESSION`.
+- `GENOME_TYPE` has a third value, `sag` (single-cell genome, from "derived from single cell"), and the most specific origin wins
+  (sag > mag > isolate_genome): the 12 bacterial genomes with both notes, which were `mag`, are now `sag`. `-g/--genome-type`
+  accepts several values separated by commas and the value `sag`; `SELECTED_BY_GENOME_TYPE` is now one column with the values that
+  matched (`GENOME_TYPE_MATCH`) instead of one column per value (NCBI format 5 -> 6: `setup` rebuilds the tables from the files
+  already downloaded).
+- `run-on-cluster` with `download-wf` needs at least 23 GB of RAM (`PF_GTDBTK_ANI_MIN_MEMORY_GB`): the GTDB-Tk ANI
+  classification (`gtdbtk ani_rep`) used 22 GB (a job with 18 GB was killed by PBS) and has no low-memory mode. Without
+  `--mem`, the job of a run with `download-wf` asks for 23gb (instead of 20gb); a smaller `--mem` is an error that says
+  so, and `download-wf` stops before `ani_rep` when `--memory` is below 23 GB and a genome needs it. The queue
+  `roteamento` accepts at most 24024 MB per job, so `23gb` fits and `24gb` does not.
+- BacDive is linked to the genomes only by species (`NCBI_UPDATED_TAXID`); there is no link by strain TaxID and no
+  `BACDIVE_LINK_LEVEL`; a genome above species rank is not linked. The BacDive columns of `search-genomes` are
+  `BACDIVE_TAXID`, `BACDIVE_STRAINS` and the traits; the nominal traits are 20 class columns
+  (`BACDIVE_OXYGEN_TOLERANCE_AEROBE`...) and `BACDIVE_TEMPERATURE_RANGE` is `..._MIN` and `..._MAX`. Class filters
+  select the species whose column of the class is greater than 0.
+- `search-genomes -t/-N` with a TaxID below species rank searches its species and warns.
+- Reference table formats: NCBI 3 → 5 (no lineage columns `NCBI_<RANK>` and `NCBI_<RANK>_TAXID`; the paired assembly
+  columns and the BioProjects above) and BacDive 3 → 5 (no `ncbi_tax_id_rank`: the rank is in
+  `bacdive-taxid-status.tsv`; the columns above). Tables of the
+  older format are rebuilt from the raw files already downloaded (`setup`), or replaced by new Zenodo packages (**the
+  Zenodo packages of format 3 are obsolete**).
+- `setup` without options does what is missing (installs the databases, downloads the taxdump and normalizes) and only
+  warns when the registry has a newer Zenodo package (before, it replaced the package); `--from-zenodo` replaces it.
+- `search-genomes` and `download-wf` stop when the NCBI TaxIDs were not normalized (run `setup` or `setup
+  --update-taxdump-file`) and warn when the normalization is from a previous day.
+- `search-genomes -t/-f/--ncbi-taxon/-N`: the TaxID filters match the current TaxID of the assembly or any ancestor of it
+  in the NCBI taxonomy (`nodes.dmp`), at any rank (before, only the 8 ranks of the lineage columns), and never use the
+  global `~/.taxonkit` taxdump. The BacDive link uses the current TaxIDs.
+- `setup --from-source` does not use taxonkit and does not download the taxdump (it removes the checkpoint of the
+  normalization; run `setup` afterwards). It cannot be given together with `search-genomes` or `download-wf` in the same
+  command, as `--from-zenodo`.
+- `download-wf --use-gtdbtk-tree`: pplacer (`gtdbtk classify`) runs with 1 CPU (before, half of `-p`), because its
+  memory grows with the number of CPUs ([GTDB-Tk issue 124](https://github.com/Ecogenomics/GTDBTk/issues/124)).
+
+### Removed
+- `download-reference-db-ncbi.sh --taxdump-dir` and `download-reference-db-bacdive.sh --taxdump-dir`.
+
+### Fixed
+- The tests of GitHub Actions failed on `shellcheck` (SC2319, a newer version than the local one) in the check of the
+  `ISOLATION_SOURCE` regular expression of `search-genomes`; the check is unchanged. The workflows use actions that run on
+  Node.js 24 (checkout v6, setup-micromamba v3, docker login v4 and build-push v7).
+- `setup` could not download the NCBI taxdump (nor the other files) in a PBS job of the UFV cluster: the modules put their own OpenSSL in
+  `LD_LIBRARY_PATH` and the system `curl` failed with "undefined symbol: EVP_KDF_ctrl". The scripts now run `curl` without `LD_LIBRARY_PATH`.
+
 ## [0.5.0] - 2026-10-29
 
 ### Changed
