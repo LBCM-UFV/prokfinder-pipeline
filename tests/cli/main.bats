@@ -332,6 +332,32 @@ assert_cli_error() {
     refute_output_contains "were not normalized"
 }
 
+@test "-h of download-wf: BUSCO is off by default and --run-busco turns it on; --skip-busco does not exist anymore" {
+    run bash "${PF_MAIN}" download-wf -h
+    assert_success
+    assert_output_contains "--run-busco"
+    refute_output_contains "--skip-busco"
+    run bash "${PF_MAIN}" download-wf --skip-busco
+    assert_cli_error "--skip-busco does not exist anymore: BUSCO now runs only with download-wf --run-busco."
+}
+
+@test "download-wf: the busco program is only required with --run-busco" {
+    make_refdb_markers refdb
+    local BIN="${BATS_TEST_TMPDIR}/bin"
+    mkdir -p "${BIN}"
+    local TOOL
+    for TOOL in datasets dataformat taxonkit seqkit checkm2 skder cidder gtdbtk; do
+        printf '#!/bin/sh\necho "%s 1.0"\n' "${TOOL}" > "${BIN}/${TOOL}"
+        chmod +x "${BIN}/${TOOL}"
+    done
+    run env PATH="${BIN}:/usr/bin:/bin" bash "${PF_MAIN}" --refdb-dir refdb -o results search-genomes -a GCA_000005845.2 download-wf --run-busco
+    assert_failure 1
+    assert_output_contains "busco"
+    assert_output_contains "or run download-wf without --run-busco"
+    run env PATH="${BIN}:/usr/bin:/bin" bash "${PF_MAIN}" --refdb-dir refdb -o results search-genomes -a GCA_000005845.2 download-wf
+    refute_output_contains "or run download-wf without --run-busco"
+}
+
 @test "removed options: --country, --country-file, -z/--gzip and --results-dir are unknown" {
     local OPTION
     for OPTION in -c --country -C --country-file; do

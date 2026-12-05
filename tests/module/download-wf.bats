@@ -45,6 +45,15 @@ run_wf() {
     local RESULTS="$1"
     shift
     bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o "${RESULTS}" -p 2 --memory 23 search-genomes -a "${ACCESSIONS}" \
+        download-wf --run-busco "$@"
+}
+
+# The same run with the default options of download-wf (BUSCO is off by default: the other tests ask for it)
+# Usage: run_wf_default <results_dir> [download-wf options]
+run_wf_default() {
+    local RESULTS="$1"
+    shift
+    bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o "${RESULTS}" -p 2 --memory 23 search-genomes -a "${ACCESSIONS}" \
         download-wf "$@"
 }
 
@@ -134,15 +143,15 @@ assert_value() {
     assert_value "${FINAL}/parameters.tsv" selected_genomes VALUE 7
 }
 
-@test "download-wf: --skip-busco and --derep-method cidder change the programs listed in versions.tsv" {
+@test "download-wf: BUSCO off (the default) and --derep-method cidder change the programs listed in versions.tsv" {
     local FINAL="${BATS_TEST_TMPDIR}/r/OUTPUT/FINAL-RESULTS"
-    run run_wf "${BATS_TEST_TMPDIR}/r" --skip-busco --derep-method cidder
+    run run_wf_default "${BATS_TEST_TMPDIR}/r" --derep-method cidder
     assert_success
     run cut -f1 "${FINAL}/versions.tsv"
     refute_output_contains "busco"
     assert_output_contains "cidder"
     refute_output_contains "skder"
-    assert_value "${FINAL}/parameters.tsv" --skip-busco VALUE yes
+    assert_value "${FINAL}/parameters.tsv" --run-busco VALUE no
     assert_value "${FINAL}/parameters.tsv" --derep-method VALUE cidder
 }
 
@@ -552,11 +561,15 @@ assert_value() {
     assert_output_equals "0"
 }
 
-@test "--skip-busco: BUSCO is not called and its columns are NULL" {
-    run run_wf results --skip-busco
+@test "BUSCO is off by default: it is not called, not needed and its columns are NULL (--run-busco turns it on)" {
+    run run_wf_default results
     assert_success
     run count_calls '^busco --in'
     assert_output_equals "0"
+    refute_output_contains "busco-lineages"
+    run cut -f1 results/OUTPUT/FINAL-RESULTS/versions.tsv
+    refute_output_contains "busco"
+    assert_value results/OUTPUT/FINAL-RESULTS/parameters.tsv --run-busco VALUE no
     assert_value "$(metadata results)" "${HB8}" BUSCO_COMPLETENESS NULL
     assert_value "$(metadata results)" "${HB8}" QC_STATUS PASSED
 }

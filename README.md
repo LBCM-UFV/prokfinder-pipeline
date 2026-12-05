@@ -212,7 +212,7 @@ the state of the reference databases, separating the dependencies of the search 
 | `seqkit` | `conda install -c bioconda seqkit` |
 | Python 3 + `pyrodigal` (gene prediction) | `pip install pyrodigal` or `conda install -c bioconda pyrodigal` (it comes with `skder`) |
 | `checkm2` + database | `conda install -c bioconda checkm2` and `checkm2 database --download` |
-| `busco` (not needed with `--skip-busco`) | `conda install -c bioconda busco` |
+| `busco` (only needed with `--run-busco`) | `conda install -c bioconda busco` |
 | `skder` (includes `cidder`) | `conda install -c bioconda skder` |
 | `gtdbtk` + reference package (recommended: ANI of the genomes that are not in the GTDB tables; required with `--use-gtdbtk-tree`) | `conda install -c bioconda gtdbtk` |
 | `Rscript` (optional, base R only: final graphs) | `conda install -c conda-forge r-base` |
@@ -470,8 +470,9 @@ It uses the genomes of the last `search-genomes` of the same results folder (`-o
    otherwise, table 11. Only genomes with less than 100 kbp (too short to train Prodigal) use the *meta* mode; MAGs use
    the *single* mode, like isolates (see below).
 5. **Biological evaluation** on the proteins: CheckM2 (`predict --genes`: completeness and contamination, which
-   filter) and BUSCO (`--mode proteins`, only on the genomes approved by CheckM2: complete, single-copy, duplicated,
-   fragmented and missing orthologs; recorded, does not filter). BUSCO lineage by the NCBI domain: `bacteria_odb12` or
+   filter) and, **only with `--run-busco`**, BUSCO (`--mode proteins`, only on the genomes approved by CheckM2:
+   complete, single-copy, duplicated, fragmented and missing orthologs; recorded, does not filter; without the flag
+   its columns are `NULL`). BUSCO lineage by the NCBI domain: `bacteria_odb12` or
    `archaea_odb12` (`odb10` with BUSCO < 6), downloaded once to `<refdb>/BUSCO`.
 6. **GTDB taxonomy**, in up to three steps (see [Taxonomic classification](#taxonomic-classification)): GTDB tables →
    ANI against the GTDB representatives (`gtdbtk ani_rep`, low RAM) → GTDB-Tk tree (only with `--use-gtdbtk-tree`).
@@ -491,7 +492,7 @@ It uses the genomes of the last `search-genomes` of the same results folder (`-o
 | | `--min-n50 <bp>` | 5000 | minimum N50 |
 | Quality | `--min-completeness <%>` | 75 | minimum completeness (CheckM2) |
 | | `--max-contamination <%>` | 5 | maximum contamination (CheckM2) |
-| | `--skip-busco` | off | does not run BUSCO |
+| | `--run-busco` | off | also runs BUSCO (it takes a long time and does not filter): needs `busco` and downloads the lineage to `<refdb>/BUSCO` |
 | Taxonomy | `--use-gtdbtk-tree` | off | places in the GTDB tree the genomes that are not in the tables nor were classified by ANI (**needs > 200 GB of RAM**: queue `high_mem`) |
 | Dereplication | `--derep-method <m>` | `skder` | `skder` (by genetic identity, ANI) or `cidder` (by gene repertoire: clustering of the proteins with CD-HIT, default CiDDER parameters); see [skDER or CiDDER?](#skder-or-cidder) |
 | | `--derep-ani <%>` | 99.5 | skDER only (ignored, with a warning, with `--derep-method cidder`): identity (ANI) above which two genomes of the same taxon are redundant |
@@ -603,7 +604,7 @@ What happens:
 1. The command line is checked right away (an invalid filter gives an error before going to the queue).
 2. The module [`modules/submit-prokfinder-pbs.sh`](modules/submit-prokfinder-pbs.sh) writes
    `<results>/PBS-JOBS/prokfinder_<date>_<time>.pbs`, which loads the cluster modules
-   (`module load seqkit checkm2 busco ncbi_datasets gtdbtk taxonkit skder`, plus `r` for the graphs; the Python of
+   (`module load seqkit checkm2 busco ncbi_datasets gtdbtk taxonkit skder`, plus `r` for the graphs; `busco` only with `download-wf --run-busco`; the Python of
    `skder` has `pyrodigal`; without `download-wf`, only `module load ncbi_datasets taxonkit`), makes the `prokfinder`
    command available (the `bin/` of the installation in the `PATH`, or the `prokfinder` module when it was loaded at
    submission; see [Installation](#on-a-cluster-or-server-pbs)) and runs `prokfinder` with the same command line,
