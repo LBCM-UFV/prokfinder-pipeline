@@ -9,6 +9,15 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
 ## [Unreleased]
 
 ### Added
+- The `prokfinder` command. `install.sh` links `<prefix>/bin/prokfinder` (default `~/.local/bin`) to `main-prokfinder.sh`
+  (`--add-to-path` writes a block in `~/.bashrc` that does not repeat entries, `--uninstall` removes the link and the block,
+  and a `prokfinder` that it did not create is never overwritten). `--container docker|singularity|apptainer [--image <image>]`
+  installs a wrapper that runs the image instead. The repository has a link `bin/prokfinder`, a modulefile template
+  (`modulefiles/prokfinder/0.5.0`) and `docker/prokfinder-singularity.sh` (Singularity/Apptainer with the same bindings as
+  `prokfinder-docker.sh`, `unset SINGULARITY_HOME`, `module load` when the program is not in the PATH). The Docker image has
+  `/usr/local/bin/prokfinder`.
+- The job written by `run-on-cluster` puts `<repository>/bin` in the `PATH` (or loads the `prokfinder` module that was loaded at
+  submission), stops with a clear message if `prokfinder` is not found, and runs `prokfinder <arguments>`.
 - `docker/make-lockfiles.sh [<environment> ...]` and `docker/lock/*.lock`: the Docker image installs explicit lockfiles (exact package
   URLs and MD5), solved from `docker/env-*.yml`, so every build has the same packages. Static tests check that each
   `env-*.yml` pins its programs and that the lockfiles have them.
@@ -52,6 +61,10 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
   overwrote one another).
 
 ### Changed
+- `README.md` is now written in English (it was in Portuguese), with new installation sections (git clone, cluster, shared
+  module, Docker, Singularity/Apptainer, uninstall and common problems). The examples and the messages that suggested a
+  command (`Run: prokfinder setup`, `Use prokfinder run-on-cluster -h`) use `prokfinder`; `main-prokfinder.sh` still works.
+- `main-prokfinder.sh` resolves its own folder with `readlink -f`, so it works when called through a link.
 - The ready-made reference databases are published on zenodo.org (version 2026.11, record 24636571: NCBI format 6, BacDive format 5, GTDB format 5, release 232) and
   `refdb-zenodo.tsv` points to them, so `setup` works again without `--from-source`. The packages of format 3 are gone from the registry.
 - The GTDB taxonomy from the tables is matched by the exact GenBank accession only: `assign-taxonomy-gtdb.sh` uses the GCA_ of the

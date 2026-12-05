@@ -12,7 +12,7 @@ Command line: `main-prokfinder.sh <sub-command> [options]` with the sub-commands
 
 ## Documentation
 
-- [README.md](https://github.com/LBCM-UFV/prokfinder-pipeline/blob/main/README.md): user guide (Portuguese): installation, dependencies, filters, steps, outputs, cluster
+- [README.md](https://github.com/LBCM-UFV/prokfinder-pipeline/blob/main/README.md): user guide: installation, dependencies, filters, steps, outputs, cluster
 - [CLAUDE.md](https://github.com/LBCM-UFV/prokfinder-pipeline/blob/main/CLAUDE.md): architecture, conventions and testing, for developers and AI agents
 - [catalog.json](https://github.com/LBCM-UFV/prokfinder-pipeline/blob/main/catalog.json): every option, module, shared function, dependency and reference table format (generated)
 - [CHANGELOG.md](https://github.com/LBCM-UFV/prokfinder-pipeline/blob/main/CHANGELOG.md): changes per version
