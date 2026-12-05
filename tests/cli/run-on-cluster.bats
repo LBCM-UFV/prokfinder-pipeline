@@ -35,10 +35,29 @@ pbs_file() {
     refute_output_contains "checkm2"
     # The job runs the same command line without run-on-cluster and its options, with -p and --memory equal to
     # the resources of the job
-    run awk '/^bash .*main-prokfinder.sh/' "${PBS}"
-    assert_output_equals "bash ${PF_MAIN} --refdb-dir refdb -o results search-genomes --gtdb-taxon g__Thermus AND -i hot\\ spring -p 4 --memory 8gb"
+    run awk '/^prokfinder /' "${PBS}"
+    assert_output_equals "prokfinder --refdb-dir refdb -o results search-genomes --gtdb-taxon g__Thermus AND -i hot\\ spring -p 4 --memory 8gb"
 }
 
+
+@test "--dry-run: the job puts the bin/ folder of the installation in the PATH and checks the prokfinder command" {
+    run env -u LOADEDMODULES bash "${PF_MAIN}" --refdb-dir refdb -o results run-on-cluster --dry-run \
+        search-genomes --gtdb-taxon g__Thermus
+    assert_success
+    run cat "$(pbs_file results)"
+    assert_output_contains "export PATH=${PF_ROOT}/bin:\"\${PATH}\""
+    assert_output_contains "command -v prokfinder"
+    refute_output_contains "module load prokfinder"
+}
+
+@test "--dry-run: a prokfinder module loaded at submission is loaded by the job instead of the PATH" {
+    run env LOADEDMODULES="seqkit/2.14.0:prokfinder/0.5.0" bash "${PF_MAIN}" --refdb-dir refdb -o results \
+        run-on-cluster --dry-run search-genomes --gtdb-taxon g__Thermus
+    assert_success
+    run cat "$(pbs_file results)"
+    assert_output_contains "module load prokfinder/0.5.0"
+    refute_output_contains "export PATH="
+}
 
 @test "--dry-run of download-wf loads the modules of the analysis programs" {
     run bash "${PF_MAIN}" --refdb-dir refdb -o results run-on-cluster --dry-run --cpus 8 --mem 23gb \
@@ -53,7 +72,7 @@ pbs_file() {
     run_on_terminal y --refdb-dir refdb -o results run-on-cluster --dry-run setup --from-source
     assert_success
     assert_output_contains "Continue? [y/N]"
-    run awk '/^bash .*main-prokfinder.sh/' "$(pbs_file results)"
+    run awk '/^prokfinder /' "$(pbs_file results)"
     assert_output_contains "setup --from-source"
 }
 
@@ -83,7 +102,7 @@ pbs_file() {
     assert_success
     run cat "$(pbs_file wf)"
     assert_output_contains "mem=23gb"
-    run awk '/^bash .*main-prokfinder.sh/' "$(pbs_file wf)"
+    run awk '/^prokfinder /' "$(pbs_file wf)"
     assert_output_contains "--memory 23gb"
     run bash "${PF_MAIN}" --refdb-dir refdb -o search run-on-cluster --dry-run search-genomes --gtdb-taxon g__Thermus
     assert_success

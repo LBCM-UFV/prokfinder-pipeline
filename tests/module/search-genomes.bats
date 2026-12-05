@@ -546,7 +546,7 @@ lock_search() {
     lock_search
     wait
     assert_failure
-    assert_output_contains "are not normalized. Run: main-prokfinder.sh setup"
+    assert_output_contains "are not normalized. Run: prokfinder setup"
 }
 
 @test "the search without the checkpoint of the normalization is an error (module run alone)" {

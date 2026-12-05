@@ -160,7 +160,7 @@ if [[ "${VALIDATE_ONLY}" -eq 0 ]]; then
     fi
     # (a normalization removes the checkpoint when it starts and writes it last)
     [[ -f "$(pf_taxid_marker "${REF_DIR}/NCBI")" ]] \
-        || die "The NCBI TaxIDs of ${REF_DIR} are not normalized. Run: main-prokfinder.sh setup (or setup --update-taxdump-file)"
+        || die "The NCBI TaxIDs of ${REF_DIR} are not normalized. Run: prokfinder setup (or setup --update-taxdump-file)"
 fi
 
 # ---------- Traits of the BacDive table that are divided in classes ----------
@@ -601,7 +601,7 @@ if [[ "${HAS_TAXON_NAME}" -eq 1 ]]; then
         require_programs taxonkit
         TAXDUMP_IN_USE="$(pf_ncbi_taxdump_dir "${REF_DIR}/NCBI")"
         [[ -f "${TAXDUMP_IN_USE}/names.dmp" ]] \
-            || die "NCBI taxdump not found in ${TAXDUMP_IN_USE}. Run: main-prokfinder.sh setup (or setup --update-taxdump-file)"
+            || die "NCBI taxdump not found in ${TAXDUMP_IN_USE}. Run: prokfinder setup (or setup --update-taxdump-file)"
         RESOLVE=1
     fi
     if [[ "${RESOLVE}" -eq 1 ]]; then
@@ -815,7 +815,7 @@ NCBI_STATUS_TABLES=()
 for DOMAIN in "${PF_DOMAINS[@]}"; do
     TABLE="$(pf_ncbi_metadata_table "${NCBI_DIR}" "${DOMAIN}" "${Q_ASSEMBLY_SOURCE}")"
     if [[ ! -f "${TABLE}" ]]; then
-        die "NCBI table not found: ${TABLE}. Install the reference databases with: main-prokfinder.sh setup"
+        die "NCBI table not found: ${TABLE}. Install the reference databases with: prokfinder setup"
     fi
     if [[ "${#NCBI_TABLES[@]}" -gt 0 && "$(head -n 1 "${TABLE}")" != "$(head -n 1 "${NCBI_TABLES[0]}")" ]]; then
         die "The columns of ${TABLE} differ from those of ${NCBI_TABLES[0]}."
@@ -824,10 +824,10 @@ for DOMAIN in "${PF_DOMAINS[@]}"; do
     # normalized NCBI TaxID of each assembly (normalize-ncbi-taxids.sh)
     STATUS_TABLE="$(pf_ncbi_taxid_status_table "${NCBI_DIR}" "${DOMAIN}" "${Q_ASSEMBLY_SOURCE}")"
     [[ -f "${STATUS_TABLE}" ]] \
-        || die "The normalized NCBI TaxIDs were not found: ${STATUS_TABLE}. Run: main-prokfinder.sh setup (or setup --update-taxdump-file)"
+        || die "The normalized NCBI TaxIDs were not found: ${STATUS_TABLE}. Run: prokfinder setup (or setup --update-taxdump-file)"
     NCBI_STATUS_TABLES+=("${STATUS_TABLE}")
 done
-[[ -f "${NCBI_NODES}" ]] || die "NCBI taxdump not found: ${NCBI_NODES}. Run: main-prokfinder.sh setup (or setup --update-taxdump-file)"
+[[ -f "${NCBI_NODES}" ]] || die "NCBI taxdump not found: ${NCBI_NODES}. Run: prokfinder setup (or setup --update-taxdump-file)"
 NCBI_HEADER_FILE="${NCBI_TABLES[0]}"
 NCBI_STATUS_LIST="$(IFS=,; echo "${NCBI_STATUS_TABLES[*]}")"
 # (the BacDive table has one row per current species: normalize-ncbi-taxids.sh writes it)
@@ -945,7 +945,7 @@ log "message" "Selection expression: ${EXPRESSION}"
 BD_LINKS_FILE=""
 if [[ "${#BD_FILTERS[@]}" -gt 0 ]]; then
     if [[ ! -f "${BACDIVE_TSV}" ]]; then
-        die "BacDive filters require the BacDive species table, which was not found: ${BACDIVE_TSV}. Update the reference databases with: main-prokfinder.sh setup"
+        die "BacDive filters require the BacDive species table, which was not found: ${BACDIVE_TSV}. Update the reference databases with: prokfinder setup"
     fi
     BD_SPEC="${WORK_DIR}/bacdive.spec"   # <filter index> <kind> <column index(es)> <arg1> <arg2> <label>
     : > "${BD_SPEC}"
@@ -1017,7 +1017,7 @@ if [[ "${#GTDB_FILTERS[@]}" -gt 0 ]]; then
     GTDB_TAX_TABLES=()
     for DOMAIN in "${PF_DOMAINS[@]}"; do
         TABLE="$(pf_gtdb_taxonomy_table "${GTDB_DIR}" "${DOMAIN}")"
-        [[ -f "${TABLE}" ]] || die "GTDB taxonomy table not found: ${TABLE}. Install the reference databases with: main-prokfinder.sh setup"
+        [[ -f "${TABLE}" ]] || die "GTDB taxonomy table not found: ${TABLE}. Install the reference databases with: prokfinder setup"
         GTDB_TAX_TABLES+=("${TABLE}")
     done
     GTDB_KEYS_FILE="${WORK_DIR}/gtdb_keys.tsv"
@@ -1121,7 +1121,7 @@ if awk -F'\t' '$2 == "ACCESSION" { found = 1 } END { exit !found }' "${FILTERS_S
             else if ($i == "ASSEMBLY_PAIRED_ASSEMBLY_REFSEQ_GENBANK_ARE_DIFFERENT") c_diff = i
         }
         if (!c_acc || !c_pair || !c_diff) {
-            print "ERROR: " FILENAME " has no ASSEMBLY_ACCESSION, pair or ARE_DIFFERENT column: run main-prokfinder.sh setup" > "/dev/stderr"
+            print "ERROR: " FILENAME " has no ASSEMBLY_ACCESSION, pair or ARE_DIFFERENT column: run prokfinder setup" > "/dev/stderr"
             exit 1
         }
         next
@@ -1266,7 +1266,7 @@ BEGIN {
             split(line, f, "\t")
             if (++nl == 1) {
                 if (f[6] != "UPDATED_RANK" || f[7] != "UPDATED_ORGANISM_NAME") {
-                    print "ERROR: " status_file[k] " is not in the current format (no UPDATED_RANK/UPDATED_ORGANISM_NAME): run main-prokfinder.sh setup" > "/dev/stderr"
+                    print "ERROR: " status_file[k] " is not in the current format (no UPDATED_RANK/UPDATED_ORGANISM_NAME): run prokfinder setup" > "/dev/stderr"
                     exit 1
                 }
                 continue

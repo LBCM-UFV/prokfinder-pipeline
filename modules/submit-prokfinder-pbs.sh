@@ -44,7 +44,7 @@ usage() {
 Usage:
   $(basename "$0") [--queue <q>] [--mem <ram>] [--cpus <n>] [--walltime <HH:MM:SS>] [--dry-run] -- <arguments>
   $(basename "$0") --test [--dry-run]
-  (usually called through: main-prokfinder.sh run-on-cluster [options] <sub-commands>)
+  (usually called through: prokfinder run-on-cluster [options] <sub-commands>)
 
 Writes a PBS submission script that loads the cluster modules (${PROKFINDER_PBS_MODULES}, and ${PROKFINDER_PBS_OPTIONAL_MODULES}
 if available; only ${PROKFINDER_PBS_SEARCH_MODULES} when download-wf is not run) and runs Prokfinder, and submits it
@@ -76,7 +76,7 @@ EOF
 
 pbs_error() {
     log "error" "$1"
-    echo "Use main-prokfinder.sh run-on-cluster -h to see the options." >&2
+    echo "Use prokfinder run-on-cluster -h to see the options." >&2
     exit 1
 }
 
@@ -251,6 +251,18 @@ STAMP="$(date +%Y%m%d_%H%M%S)"
 PBS_FILE="${JOBS_DIR}/${PROKFINDER_PBS_JOB_NAME}_${STAMP}.pbs"
 JOB_LOG="${JOBS_DIR}/${PROKFINDER_PBS_JOB_NAME}_${STAMP}.log"
 
+# A "prokfinder" environment module loaded at submission (shared installation of the laboratory, e.g., prokfinder/0.5.0):
+# the job loads the same module; otherwise it uses the bin/ folder of this installation
+PROKFINDER_LOADED_MODULE=""
+IFS=':' read -ra LOADED_MODULES <<< "${LOADEDMODULES:-}"
+for LOADED in ${LOADED_MODULES[@]+"${LOADED_MODULES[@]}"}; do
+    if [[ "${LOADED}" == "prokfinder" || "${LOADED}" == prokfinder/* ]]; then
+        PROKFINDER_LOADED_MODULE="${LOADED}"
+        break
+    fi
+done
+unset LOADED LOADED_MODULES
+
 # Program settings of the current environment that are copied into the job, if set
 # (NCBI_API_KEY is passed by qsub at submission and never written to the .pbs file)
 EXPORT_VARS=(CHECKM2DB GTDBTK_DATA_PATH)
@@ -290,6 +302,16 @@ EOF
     echo
 
     if [[ "${TEST}" -eq 0 ]]; then
+        # The "prokfinder" command: the module of a shared installation when it was loaded at submission, otherwise
+        # the bin/ folder of this installation (a job does not read ~/.bashrc, so the PATH of the terminal is not there)
+        echo "# The prokfinder command"
+        if [[ -n "${PROKFINDER_LOADED_MODULE}" ]]; then
+            echo "module load ${PROKFINDER_LOADED_MODULE} || { echo \"ERROR: could not load the module ${PROKFINDER_LOADED_MODULE}\" >&2; exit 1; }"
+        else
+            printf 'export PATH=%q:"${PATH}"\n' "${PROKFINDER_ROOT}/bin"
+        fi
+        echo 'command -v prokfinder >/dev/null 2>&1 || { echo "ERROR: prokfinder was not found in the job (PATH=${PATH})" >&2; exit 1; }'
+        echo
         echo "# Program settings of the submission environment"
         for VAR in "${EXPORT_VARS[@]}"; do
             if [[ -n "${!VAR:-}" ]]; then
@@ -350,7 +372,7 @@ exit "${STATUS}"
 EOF
     else
         echo "# Prokfinder run"
-        printf 'bash %q' "${PROKFINDER_ROOT}/main-prokfinder.sh"
+        printf 'prokfinder'
         printf ' %q' "${MAIN_ARGS[@]}"
         echo
         cat << 'EOF'

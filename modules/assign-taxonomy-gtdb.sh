@@ -171,7 +171,7 @@ awk -F'\t' -v OFS='\t' -v acc_file="${WORK_DIR}/accessions.txt" -v metadata="${G
             if ($i == "GTDB_ACCESSION") c_gtdb = i
         }
         if (!c_gca || !c_gtdb) {
-            print "ERROR: " FILENAME " has no GTDB_NCBI_GENBANK_ASSEMBLY_ACCESSION column (GTDB tables of an older format): run main-prokfinder.sh setup" > "/dev/stderr"
+            print "ERROR: " FILENAME " has no GTDB_NCBI_GENBANK_ASSEMBLY_ACCESSION column (GTDB tables of an older format): run prokfinder setup" > "/dev/stderr"
             bad = 1; exit 1
         }
         next
