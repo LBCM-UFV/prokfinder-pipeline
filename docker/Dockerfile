@@ -47,6 +47,7 @@ RUN set -e; for TOOL_ENV in checkm2 busco gtdbtk; do \
 COPY . /opt/prokfinder
 RUN chmod 755 /opt/prokfinder/main-prokfinder.sh /opt/prokfinder/modules/*.sh /opt/prokfinder/modules/*.py \
         /opt/prokfinder/modules/plot-statistics.R \
+    && ln -s /opt/prokfinder/main-prokfinder.sh /usr/local/bin/prokfinder \
     && mkdir -p /home/prokfinder/prokfinder-refdb && chmod -R 777 /home/prokfinder
 
 # HOME holds the default reference databases folder ($HOME/prokfinder-refdb), mounted from the host
@@ -54,5 +55,5 @@ ENV HOME=/home/prokfinder \
     PATH=/opt/prokfinder:/opt/conda/bin:${PATH}
 WORKDIR /work
 
-ENTRYPOINT ["/usr/local/bin/_entrypoint.sh", "main-prokfinder.sh"]
+ENTRYPOINT ["/usr/local/bin/_entrypoint.sh", "prokfinder"]
 CMD ["--help"]
