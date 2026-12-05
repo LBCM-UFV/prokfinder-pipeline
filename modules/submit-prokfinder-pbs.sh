@@ -280,7 +280,7 @@ EXPORT_VARS=(CHECKM2DB GTDBTK_DATA_PATH)
 #PBS -o ${JOB_LOG}
 
 # Written by Prokfinder (modules/submit-prokfinder-pbs.sh) on $(date +"%Y-%m-%d %H:%M:%S")
-# Resources: change them with the options of "main-prokfinder.sh run-on-cluster" (--queue, --cpus, --mem, --walltime)
+# Resources: change them with the options of "prokfinder run-on-cluster" (--queue, --cpus, --mem, --walltime)
 
 # Change to the folder from where the job was submitted
 cd "\${PBS_O_WORKDIR}" || exit 1
