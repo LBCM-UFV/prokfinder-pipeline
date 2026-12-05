@@ -527,15 +527,15 @@
       "description": "Redo the curation from the downloaded genomes (by default, finished work is reused)"
     },
     {
-      "name": "--skip-busco",
+      "name": "--run-busco",
       "aliases": [
-        "--skip-busco"
+        "--run-busco"
       ],
       "section": "download-wf",
       "kind": "option",
       "takes_value": false,
       "argument": "",
-      "description": "Do not run BUSCO (by default it is reported, not used as a filter)"
+      "description": "Also run BUSCO on the proteins of the genomes approved by CheckM2 (off by default; it is reported, not used as a filter)"
     },
     {
       "name": "--export-all-hq",
@@ -1268,7 +1268,7 @@
       },
       {
         "program": "busco",
-        "install": "conda install -c bioconda busco (not needed with download-wf --skip-busco)"
+        "install": "conda install -c bioconda busco (only needed with download-wf --run-busco)"
       },
       {
         "program": "skder",

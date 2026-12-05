@@ -47,7 +47,7 @@ Usage:
   (usually called through: prokfinder run-on-cluster [options] <sub-commands>)
 
 Writes a PBS submission script that loads the cluster modules (${PROKFINDER_PBS_MODULES}, and ${PROKFINDER_PBS_OPTIONAL_MODULES}
-if available; only ${PROKFINDER_PBS_SEARCH_MODULES} when download-wf is not run) and runs Prokfinder, and submits it
+if available; without busco unless download-wf has --run-busco; only ${PROKFINDER_PBS_SEARCH_MODULES} when download-wf is not run) and runs Prokfinder, and submits it
 with qsub.
 
 Options:
@@ -190,6 +190,7 @@ USER_THREADS=""
 USER_MEMORY=""
 USES_GTDBTK_TREE=0
 USES_DOWNLOAD=0
+USES_BUSCO=0
 for (( i = 0; i < ${#MAIN_ARGS[@]}; i++ )); do
     ARG="${MAIN_ARGS[$i]}"
     NEXT="${MAIN_ARGS[$((i + 1))]:-}"
@@ -202,6 +203,7 @@ for (( i = 0; i < ${#MAIN_ARGS[@]}; i++ )); do
         --memory=*)          USER_MEMORY="${ARG#*=}" ;;
         --use-gtdbtk-tree)   USES_GTDBTK_TREE=1 ;;
         download-wf)         USES_DOWNLOAD=1 ;;
+        --run-busco)         USES_BUSCO=1 ;;
     esac
 done
 
@@ -220,10 +222,12 @@ if [[ "${TEST}" -eq 0 ]]; then
     fi
 fi
 
-# Without download-wf, only the modules of the genome search are loaded
+# Without download-wf, only the modules of the genome search are loaded; the busco module (slow to load) only with --run-busco
 if [[ "${TEST}" -eq 0 && "${USES_DOWNLOAD}" -eq 0 ]]; then
     PROKFINDER_PBS_MODULES="${PROKFINDER_PBS_SEARCH_MODULES}"
     PROKFINDER_PBS_OPTIONAL_MODULES=""
+elif [[ "${TEST}" -eq 0 && "${USES_BUSCO}" -eq 0 ]]; then
+    PROKFINDER_PBS_MODULES="${PROKFINDER_PBS_MODULES/ busco/}"
 fi
 
 # Prokfinder uses the CPUs and the RAM of the job, unless the user chose less (-p and --memory are global options:

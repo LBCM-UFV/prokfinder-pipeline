@@ -61,11 +61,20 @@ pbs_file() {
 
 @test "--dry-run of download-wf loads the modules of the analysis programs" {
     run bash "${PF_MAIN}" --refdb-dir refdb -o results run-on-cluster --dry-run --cpus 8 --mem 23gb \
-        search-genomes --gtdb-taxon g__Thermus download-wf --skip-busco
+        search-genomes --gtdb-taxon g__Thermus download-wf --run-busco
     assert_success
     run cat "$(pbs_file results)"
     assert_output_contains "module load seqkit checkm2 busco ncbi_datasets gtdbtk taxonkit skder"
-    assert_output_contains "download-wf --skip-busco"
+    assert_output_contains "download-wf --run-busco"
+}
+
+@test "--dry-run of download-wf without --run-busco does not load the busco module" {
+    run bash "${PF_MAIN}" --refdb-dir refdb -o results run-on-cluster --dry-run --cpus 8 --mem 23gb \
+        search-genomes --gtdb-taxon g__Thermus download-wf
+    assert_success
+    run cat "$(pbs_file results)"
+    assert_output_contains "module load seqkit checkm2 ncbi_datasets gtdbtk taxonkit skder"
+    refute_output_contains " busco "
 }
 
 @test "setup --from-source over installed databases is confirmed before the job is written" {

@@ -39,7 +39,7 @@ modules/                    one script per step; each one runs alone too (-h sho
   evaluate-genome-structure-seqkit.sh            4  contigs, N50, N bases
   predict-genes-pyrodigal.sh (+ .py)             5  genes predicted once, used by every later step (also, always:
                                                     COMPLETE-GENES/*.faa, closed ends; CiDDER reads them)
-  evaluate-genome-completeness.sh                6  CheckM2 --genes (filter) + BUSCO proteins (reported)
+  evaluate-genome-completeness.sh                6  CheckM2 --genes (filter) + BUSCO proteins (only with --run-busco; reported)
   assign-taxonomy-gtdb.sh                        7  GTDB table -> GTDB-Tk ani_rep -> tree (--use-gtdbtk-tree)
   build-taxonomic-dir-hierarchy.sh               8  Domain/.../Species folders (lists of paths)
   dereplicate-genomes.sh                         9  skDER or CiDDER inside each leaf (--determine-clusters: nearest representative)

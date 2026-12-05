@@ -61,6 +61,11 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
   overwrote one another).
 
 ### Changed
+- **BUSCO is now optional and off by default**: `download-wf --run-busco` runs it (on the genomes approved by CheckM2, as
+  before); without the flag its columns are `NULL`, `busco` is not required, its lineages are not downloaded and the
+  `run-on-cluster` job does not load the (slow) `busco` module. `--skip-busco` was removed (it now gives an error that
+  points to `--run-busco`); `parameters.tsv` records `--run-busco`. Runs that relied on the old default now have no BUSCO
+  results: add `--run-busco`.
 - `README.md` is now written in English (it was in Portuguese), with new installation sections (git clone, cluster, shared
   module, Docker, Singularity/Apptainer, uninstall and common problems). The examples and the messages that suggested a
   command (`Run: prokfinder setup`, `Use prokfinder run-on-cluster -h`) use `prokfinder`; `main-prokfinder.sh` still works.

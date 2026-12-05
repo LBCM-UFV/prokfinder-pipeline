@@ -14,7 +14,7 @@ PARAMETER
 --min-contig-length
 --min-n50
 --refdb-dir
---skip-busco
+--run-busco
 --threads
 --use-gtdbtk-tree
 assembly_source

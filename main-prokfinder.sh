@@ -185,8 +185,8 @@ help_download() {
 Usage: ${PROG} download-wf [options]
 
 Downloads the genomes selected by search-genomes and curates them: removes the small contigs, evaluates their
-structure (seqkit), predicts their genes once (Pyrodigal), evaluates their completeness (CheckM2 and BUSCO, on the
-predicted proteins), assigns the GTDB taxonomy and removes the redundant genomes of each taxon. Writes the final
+structure (seqkit), predicts their genes once (Pyrodigal), evaluates their completeness (CheckM2, and BUSCO with --run-busco, on
+the predicted proteins), assigns the GTDB taxonomy and removes the redundant genomes of each taxon. Writes the final
 genomes, tables and graphs in the output directory (the same one used by search-genomes).
 
 EOF
@@ -205,7 +205,8 @@ EOF
     pf_help_box "Biological evaluation (CheckM2 and BUSCO)" << EOF
   --min-completeness <pct>         Minimum CheckM2 completeness (default: 75)
   --max-contamination <pct>        Maximum CheckM2 contamination (default: 5)
-  --skip-busco                     Do not run BUSCO (by default it is reported, not used as a filter)
+  --run-busco                      Also run BUSCO on the proteins of the genomes approved by CheckM2 (off by default;
+                                   it is reported, not used as a filter)
   (CheckM2 needs about 18 GB of RAM; with less --memory it runs in its low-memory mode, which is slower)
 EOF
     pf_help_box "Taxonomy (GTDB tables, then GTDB-Tk for the other genomes)" << EOF
@@ -300,7 +301,7 @@ SEARCH_FILTERS=" --gtdb-taxon --gtdb-taxon-file -a --accession -A --accession-fi
  -T --temp-opt -P --ph-opt -S --salt-opt --temp-growth --ph-growth --salt-growth -O --cell-shape -M --oxygen
  --gram-stain --motility --spore-formation --energy-source --electron-donor --carbon-source "
 SEARCH_FILTERS="${SEARCH_FILTERS//$'\n'/ }"
-DOWNLOAD_FLAGS=" --decompress --use-gtdbtk-tree --filter-mge --force-curation --skip-busco --export-all-hq "
+DOWNLOAD_FLAGS=" --decompress --use-gtdbtk-tree --filter-mge --force-curation --run-busco --export-all-hq "
 DOWNLOAD_VALUES=" -j --download-threads --min-contig-length --max-contigs --max-n-bases --min-n50 --min-completeness
  --max-contamination --derep-method --derep-mode --derep-ani "
 DOWNLOAD_VALUES="${DOWNLOAD_VALUES//$'\n'/ }"
@@ -340,7 +341,7 @@ DECOMPRESS=0
 MIN_CONTIG_LENGTH=1000
 QC_ARGS=()
 USE_GTDBTK_TREE=0
-SKIP_BUSCO=0
+RUN_BUSCO=0
 EXPORT_ALL_HQ=0
 DEREP_METHOD="skder"
 DEREP_MODE="greedy"
@@ -489,6 +490,11 @@ while [[ $# -gt 0 ]]; do
         show_help "${SECTION}"
     fi
 
+    # Option removed when BUSCO became optional (it used to run by default)
+    if [[ "${ARG}" == "--skip-busco" ]]; then
+        cli_error "--skip-busco does not exist anymore: BUSCO now runs only with download-wf --run-busco." "${SECTION}"
+    fi
+
     OWNER="$(option_section "${ARG}")"
     if [[ -z "${OWNER}" ]]; then
         if [[ "${ARG}" == -* ]]; then
@@ -578,7 +584,7 @@ while [[ $# -gt 0 ]]; do
         --min-contig-length)          MIN_CONTIG_LENGTH="${VAL}" ;;
         --max-contigs|--max-n-bases|--min-n50|--min-completeness|--max-contamination) QC_ARGS+=("${ARG}" "${VAL}") ;;
         --use-gtdbtk-tree)            USE_GTDBTK_TREE=1 ;;
-        --skip-busco)                 SKIP_BUSCO=1 ;;
+        --run-busco)                  RUN_BUSCO=1 ;;
         --export-all-hq)              EXPORT_ALL_HQ=1 ;;
         --derep-method)               DEREP_METHOD="${VAL,,}" ;;
         --derep-mode)                 DEREP_MODE="${VAL,,}"; DEREP_SKDER_FLAGS_GIVEN+=("${ARG}") ;;
@@ -752,7 +758,7 @@ DEPS_SEARCH=(
 DEPS_DOWNLOAD=(
     "seqkit|conda install -c bioconda seqkit"
     "checkm2|conda install -c bioconda checkm2"
-    "busco|conda install -c bioconda busco (not needed with download-wf --skip-busco)"
+    "busco|conda install -c bioconda busco (only needed with download-wf --run-busco)"
     "skder|conda install -c bioconda skder (also installs cidder)"
 )
 PYRODIGAL_HINT="pip install pyrodigal (or conda install -c bioconda pyrodigal; it comes with skder)"
@@ -1246,7 +1252,7 @@ if [[ -n "${RUN[download-wf]:-}" ]]; then
     for TOOL in datasets seqkit checkm2 "${DEREP_METHOD}"; do
         check_program "${TOOL}"
     done
-    [[ "${SKIP_BUSCO}" -eq 1 ]] || check_program busco "or use download-wf --skip-busco"
+    [[ "${RUN_BUSCO}" -eq 0 ]] || check_program busco "or run download-wf without --run-busco"
     if [[ -z "$(pf_python_with_pyrodigal)" ]]; then
         log "error" "No Python with the package pyrodigal was found (gene prediction; install: ${PYRODIGAL_HINT})."
         DEPENDENCY_ERRORS=$((DEPENDENCY_ERRORS + 1))
@@ -1597,7 +1603,7 @@ write_run_record() {
     local VERSIONS="${FINAL_DIR}/versions.tsv" PARAMETERS="${FINAL_DIR}/parameters.tsv"
     local PROGRAM PYTHON DB DB_DIR VALUE SOURCE LINEAGES LINE
     local -a PROGRAMS=(datasets seqkit checkm2)
-    [[ "${SKIP_BUSCO}" -eq 1 ]] || PROGRAMS+=(busco)
+    [[ "${RUN_BUSCO}" -eq 0 ]] || PROGRAMS+=(busco)
     PROGRAMS+=("${DEREP_METHOD}")
     if command -v gtdbtk >/dev/null 2>&1 && [[ -n "${GTDBTK_DATA_PATH:-}" && -d "${GTDBTK_DATA_PATH}" ]]; then
         PROGRAMS+=(gtdbtk)
@@ -1636,7 +1642,7 @@ write_run_record() {
         printf 'ncbi-taxdump\tdatabase\t%s (NCBI TaxIDs normalized on %s)\t%s\n' \
             "$(pf_taxid_marker_value "${NCBI_DIR}" taxdump_date)" "$(pf_taxid_marker_value "${NCBI_DIR}" date)" "$(pf_ncbi_taxdump_dir "${NCBI_DIR}")"
         printf 'checkm2-database\tdatabase\t%s\t%s\n' "$(basename "${CHECKM2DB:-}")" "${CHECKM2DB:-}"
-        if [[ "${SKIP_BUSCO}" -eq 0 ]]; then
+        if [[ "${RUN_BUSCO}" -eq 1 ]]; then
             LINEAGES=""
             if [[ "$(get_column_index "${METADATA}" BUSCO_LINEAGE)" -gt 0 ]]; then
                 LINEAGES="$(awk -F'\t' -v c="$(get_column_index "${METADATA}" BUSCO_LINEAGE)" \
@@ -1680,7 +1686,7 @@ write_run_record() {
         printf -- '--max-n-bases\t%s\n' "${QC_MAX_N_BASES}"
         printf -- '--min-completeness\t%s\n' "${QC_MIN_COMPLETENESS}"
         printf -- '--max-contamination\t%s\n' "${QC_MAX_CONTAMINATION}"
-        printf -- '--skip-busco\t%s\n' "$([[ "${SKIP_BUSCO}" -eq 1 ]] && echo yes || echo no)"
+        printf -- '--run-busco\t%s\n' "$([[ "${RUN_BUSCO}" -eq 1 ]] && echo yes || echo no)"
         printf -- '--use-gtdbtk-tree\t%s\n' "$([[ "${USE_GTDBTK_TREE}" -eq 1 ]] && echo yes || echo no)"
         printf -- '--derep-method\t%s\n' "${DEREP_METHOD}"
         if [[ "${DEREP_METHOD}" == "skder" ]]; then
@@ -1776,7 +1782,7 @@ MEMORY_ARGS=()
 
 # Step 6: biological evaluation (CheckM2 + BUSCO) on the predicted proteins; QC_STATUS of every genome
 BUSCO_FLAG=()
-[[ "${SKIP_BUSCO}" -eq 0 ]] || BUSCO_FLAG=(--skip-busco)
+[[ "${RUN_BUSCO}" -eq 1 ]] || BUSCO_FLAG=(--skip-busco)
 run_module evaluate-genome-completeness.sh -l "${GENES_LIST}" -g "${GENES_DIR}" -s "${QUALITY_DIR}/genome-structure.tsv" \
     -d "${TAXONOMY_DIR}/genome-domain-ncbi.tsv" -o "${QUALITY_DIR}" -b "${REF_DIR}/BUSCO" -p "${THREADS}" \
     ${MEMORY_ARGS[@]+"${MEMORY_ARGS[@]}"} ${COMPLETENESS_ARGS[@]+"${COMPLETENESS_ARGS[@]}"} ${BUSCO_FLAG[@]+"${BUSCO_FLAG[@]}"}

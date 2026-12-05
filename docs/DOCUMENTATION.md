@@ -106,7 +106,7 @@ Docker e no CI; o código não impõe versões mínimas, exceto onde indicado.
 | `seqkit` | download-wf | 2.14.0 (CI: 2.14.0) | Filtro de contigs e estatísticas |
 | Python 3 + `pyrodigal` | download-wf | python 3.12, pyrodigal 3.7.1 (CI: 3.7.1) | Predição de genes; o pyrodigal vem com o skder |
 | `checkm2` + banco | download-wf | 1.1.0 (TensorFlow 2.17.0, fixo: a 2.18.0 dá "Illegal instruction" em CPU sem AVX, como o c12) | Ambiente próprio; banco em `CHECKM2DB` |
-| `busco` | download-wf | 6.1.0 | Ambiente próprio; dispensável com `--skip-busco` |
+| `busco` | download-wf | 6.1.0 | Ambiente próprio; só é exigido com `--run-busco` |
 | `skder` / `cidder` | download-wf | 1.3.9 | CiDDER só lê proteomas a partir de 1.3.7 *(fonte: `lib/common.sh` · `PF_CIDDER_MIN_PROTEOME_VERSION`)* |
 | `gtdbtk` + pacote | download-wf (opcional) | 2.8.0 | ANI dos genomas fora das tabelas do GTDB; árvore com `--use-gtdbtk-tree`; pacote em `GTDBTK_DATA_PATH`; a 2.8.0 só aceita o pacote **r232** (`COMPATIBLE_REF_DATA_VERSIONS` do GTDB-Tk) |
 | `Rscript` | download-wf (opcional) | r-base | Só gráficos finais (R base) |
@@ -318,7 +318,7 @@ Lê a seleção da mesma pasta `-o` usada pelo `search-genomes` e precisa do che
 | | `--min-n50 <bp>` | 5000 | N50 mínimo (passa com ≥) |
 | Completude | `--min-completeness <%>` | 75 | Completude mínima do CheckM2 |
 | | `--max-contamination <%>` | 5 | Contaminação máxima do CheckM2 |
-| | `--skip-busco` | não | Não roda o BUSCO (que só é relatado, não filtra) |
+| | `--run-busco` | não | Roda também o BUSCO (só é relatado, não filtra); sem a flag, as colunas dele ficam `NULL` |
 | Taxonomia | `--use-gtdbtk-tree` | não | Põe na árvore do GTDB os genomas que o ANI não classificou (muita RAM; fila `high_mem`) |
 | Desreplicação | `--derep-method` | skder | `skder` (identidade genética, ANI) ou `cidder` (repertório de genes) |
 | | `--derep-ani <%>` | 99.5 | Só skDER: ANI acima do qual dois genomas são redundantes |
@@ -346,7 +346,7 @@ main-prokfinder.sh run-on-cluster [opções] <sub-comandos>
 | `--dry-run` | - | Só escreve o script `.pbs`, sem submeter |
 
 *(fonte: `main-prokfinder.sh` · `help_cluster`; `modules/submit-prokfinder-pbs.sh:145-162, 196-205`)* O script `.pbs`
-e o log do job vão para `<-o>/PBS-JOBS/`. O job carrega os módulos `seqkit checkm2 busco ncbi_datasets gtdbtk
+e o log do job vão para `<-o>/PBS-JOBS/`. O job carrega os módulos `seqkit checkm2 busco (só com --run-busco) ncbi_datasets gtdbtk
 taxonkit skder` (e `r`, se houver), ou só `ncbi_datasets taxonkit` sem `download-wf`, e limita `GOMAXPROCS` às CPUs
 do job. *(fonte: `modules/submit-prokfinder-pbs.sh:31-33, 207-211, 259`)*
 
@@ -959,6 +959,8 @@ Próximos passos:
    (`tools/build-catalog.py`).
 
 #### A5. BUSCO opcional (desligado por padrão)
+
+**Feita em 05/12/2026:** a flag é `--run-busco` (nome mais simples que o `--include-busco` previsto); `--skip-busco` foi removida e dá erro que aponta a flag nova; o módulo `evaluate-genome-completeness.sh` mantém o `--skip-busco` interno; sem a flag o `run-on-cluster` também não carrega o módulo `busco`. O texto abaixo é o plano original.
 
 *Tipo: pedido, desempenho.* **Concordo com "alta"**: é uma mudança pequena e a que mais reduz o tempo do `download-wf`.
 O BUSCO demora muito e seus resultados não são essenciais; ele já **não é um filtro** (`QC_STATUS` usa só o CheckM2).
