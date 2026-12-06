@@ -210,7 +210,7 @@ As opções globais podem aparecer em qualquer lugar da linha de comando.
 |---|---|---|
 | `-o, --output-dir <dir>` | `./prokfinder-results` | Pasta de resultados. Sem `-o`, uma nova busca numa pasta existente pede confirmação. |
 | `--refdb-dir <dir>` | `$HOME/prokfinder-refdb` | Pasta dos bancos de referência |
-| `-p, --threads <n>` | 4 (no cluster: CPUs do job) | CPUs usadas pelos programas |
+| `--cpus <n>` | 4 (ignorada com `run-on-cluster`: use `--job-cpus`) | CPUs usadas pelos programas |
 | `--memory <ram>` | RAM do computador (no cluster: RAM do job) | RAM que os programas podem usar: `16gb`, `16000mb` ou número em GB |
 | `--check` | - | Mostra as dependências e sai |
 | `-h, --help` | - | Ajuda geral, ou do sub-comando quando vem depois dele |
@@ -338,10 +338,11 @@ main-prokfinder.sh run-on-cluster [opções] <sub-comandos>
 
 | Opção | Padrão | Descrição |
 |---|---|---|
-| `--queue <fila>` | `roteamento` | `qtime`: testes, até 72:00:00; `roteamento`: até 24024 MB por job; `high_mem`: de 25 GB a 512 GB |
-| `--mem <ram>` | 20gb | RAM do job (mínimo 4gb; 8gb com download-wf) |
-| `--cpus <n>` | 20 | CPUs do job (mínimo 4) |
-| `--walltime <HH:MM:SS>` | 2160:00:00 (72:00:00 com qtime) | Tempo máximo do job |
+| `--job-queue <fila>` | `roteamento` | `qtime`: testes, até 72:00:00; `roteamento`: até 24024 MB por job; `high_mem`: de 25 GB a 512 GB (valores do perfil da UFV) |
+| `--job-memory <ram>` | 20gb | RAM do job (mínimo 4gb; 23gb com download-wf) |
+| `--job-cpus <n>` | 20 | CPUs do job (mínimo 4) |
+| `--job-walltime <HH:MM:SS>` | 2160:00:00 (72:00:00 com qtime) | Tempo máximo do job |
+| `--cluster-profile <arquivo>` | `cluster-profile.tsv` | Filas, limites, padrões e módulos do cluster |
 | `--test` | - | Job curto que mostra a versão de cada programa |
 | `--dry-run` | - | Só escreve o script `.pbs`, sem submeter |
 
@@ -350,11 +351,11 @@ e o log do job vão para `<-o>/PBS-JOBS/`. O job carrega os módulos `seqkit che
 taxonkit skder` (e `r`, se houver), ou só `ncbi_datasets taxonkit` sem `download-wf`, e limita `GOMAXPROCS` às CPUs
 do job. *(fonte: `modules/submit-prokfinder-pbs.sh:31-33, 207-211, 259`)*
 
-**CPUs e RAM no cluster, como o código faz hoje:** se `-p` ou `--memory` não forem dados, o módulo de submissão
-acrescenta `-p <--cpus>` e `--memory <--mem em GB, arredondado para baixo>`. Se forem dados e forem maiores que o
-job, a submissão para com erro. Se forem menores, os programas usam menos do que o job reservou.
-*(fonte: `modules/submit-prokfinder-pbs.sh:214-227`)* A mudança desse comportamento está na pendência
-[A2](#a2-cpus-e-ram-no-cluster-uma-só-fonte-de-verdade).
+**CPUs e RAM no cluster (A2, feita em 05/12/2026):** com `run-on-cluster` valem só as opções do job (`--job-cpus`,
+`--job-memory`, `--job-queue`, `--job-walltime`). O módulo de submissão remove `--cpus`/`--memory` globais dos argumentos
+(com um aviso) e roda `prokfinder ... --cpus <CPUs do job> --memory <RAM do job em GB, arredondada para baixo>`. Os nomes
+`-p/--threads`, `--queue`, `--mem` e `--walltime` dão erro que indica o nome novo. As filas, limites, padrões e módulos
+estão em `cluster-profile.tsv` (M3), lido por `pf_profile_*` em `lib/common.sh`; `--cluster-profile` escolhe outro arquivo.
 
 ### 3.6 Executar um módulo isoladamente
 
@@ -402,8 +403,8 @@ main-prokfinder.sh -o thermophiles search-genomes -T 45:80 AND -O rod,coccus dow
 main-prokfinder.sh search-genomes -T 45:80 AND -O rod download-wf --derep-ani 99 --filter-mge
 
 # 7. No cluster: busca curta na fila qtime; árvore do GTDB-Tk na fila high_mem
-main-prokfinder.sh run-on-cluster --queue qtime --walltime 24:00:00 search-genomes -T 45:80 AND -O rod
-main-prokfinder.sh run-on-cluster --queue high_mem --mem 256gb --cpus 32 download-wf --use-gtdbtk-tree
+prokfinder run-on-cluster --job-queue qtime --job-walltime 24:00:00 search-genomes -T 45:80 AND -O rod
+prokfinder run-on-cluster --job-queue high_mem --job-memory 256gb --job-cpus 32 download-wf --use-gtdbtk-tree
 main-prokfinder.sh run-on-cluster --test
 ```
 
@@ -720,8 +721,8 @@ Só controla a execução: lê a linha de comando, confere programas e bancos, c
 - **Bancos incompatíveis:** formato diferente do esperado, falta de normalização ou normalização interrompida param
   busca e download com a instrução de rodar `setup`.
 - **Cluster:** a submissão para se `qsub` não existir, se a RAM pedida violar os limites da fila, se CPUs ou RAM forem
-  menores que o mínimo, ou se `-p`/`--memory` forem maiores que o job. Avisa quando o CheckM2 vai rodar em `--lowmem`
-  e quando `--use-gtdbtk-tree` não está na fila `high_mem` com 200 GB.
+  menores que o mínimo. Avisa quando `--cpus`/`--memory` globais são ignorados, quando o CheckM2 vai rodar em `--lowmem`
+  e quando `--use-gtdbtk-tree` pede menos de 200 GB.
   *(fonte: `modules/submit-prokfinder-pbs.sh:145-229`)*
 - **Outras execuções:** o marcador `.prokfinder-running` e o estado do job PBS indicam se a pasta de resultados está
   em uso. *(fonte: `main-prokfinder.sh` · `find_active_runs`, `resolve_active_runs`)*
@@ -908,6 +909,8 @@ Próximos passos:
 
 #### A2. CPUs e RAM no cluster: uma só fonte de verdade
 
+**Feita em 05/12/2026** (junto da M3). Decisões do mantenedor: nomes antigos viram erro que indica o novo, sem apelidos e sem `-p`; `--cluster-profile` escolhe o perfil; os mínimos de RAM dos programas ficam no código; dentro do job só se repassam valores exatos (RAM em GB inteiros, arredondada para baixo). O texto abaixo é o plano original.
+
 *Tipo: pedido, usabilidade.* **Prioridade mantida (alta).**
 
 **Problema relatado:** o número de CPUs e de RAM informado no comando difere do que o job usa quando a execução é no
@@ -1023,6 +1026,8 @@ teste com genoma curto, que também passa pelo bloco 4.
 ### Prioridade média: novos recursos, robustez e testes
 
 #### M3. Tirar o perfil do cluster de dentro do código
+
+**Feita em 05/12/2026** (junto da A2): `cluster-profile.tsv` (filas, limites, padrões, módulos, módulo do Singularity para a M8) e a opção `run-on-cluster --cluster-profile`. Os mínimos de memória por etapa **ficaram em `lib/common.sh`** (são dos programas, valem fora do cluster). O texto abaixo é o plano original.
 
 *Tipo: portabilidade.* **Prioridade mantida (média).** Filas (`roteamento`, `qtime`, `high_mem`), limites (24024 MB,
 25 GB, 512 GB, 72 h), padrões de CPU e RAM e nomes dos módulos de ambiente estão fixos em `submit-prokfinder-pbs.sh`.

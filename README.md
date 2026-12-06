@@ -42,8 +42,8 @@ prokfinder setup search-genomes -T 45:80 AND -O rod,coccus download-wf --min-com
 |---|---|---|
 | `-o, --output-dir <dir>` | `./prokfinder-results` | results folder of this run. Without `-o`, if `./prokfinder-results` already has the results of a previous run, `search-genomes` warns and asks `Run in the same output directory? [y/N]` before running (with `run-on-cluster`, the question comes before `qsub`) |
 | `--refdb-dir <dir>` | `~/prokfinder-refdb` | folder of the reference databases, shared by all runs |
-| `-p, --threads <n>` | 4 (with `run-on-cluster`: the CPUs of the job) | CPUs used by all programs (seqkit, CheckM2, GTDB-Tk, skDER) |
-| `--memory <ram>` | RAM of the computer (with `run-on-cluster`: the RAM of the job) | RAM the programs may use (`16gb`, `16000mb` or just the number in GB). CheckM2 needs ~18 GB: with less, it runs with `--lowmem` (slower, with a warning). skDER/CiDDER receive the limit (`--max-memory`); with less than 200 GB the placement in the GTDB-Tk tree writes to disk (`--scratch_dir`) |
+| `--cpus <n>` | 4 (ignored with `run-on-cluster`: use `--job-cpus`) | CPUs used by all programs (seqkit, CheckM2, GTDB-Tk, skDER) |
+| `--memory <ram>` | RAM of the computer (ignored with `run-on-cluster`: use `--job-memory`) | RAM the programs may use (`16gb`, `16000mb` or just the number in GB). CheckM2 needs ~18 GB: with less, it runs with `--lowmem` (slower, with a warning). skDER/CiDDER receive the limit (`--max-memory`); with less than 200 GB the placement in the GTDB-Tk tree writes to disk (`--scratch_dir`) |
 | `--check` | | shows which dependencies are installed and exits (see [Dependencies](#dependencies)) |
 | `-h, --help` | | general help or, after a sub-command, the help of that sub-command |
 
@@ -545,7 +545,7 @@ hierarchy and the dereplication:
 
 ```bash
 prokfinder run-on-cluster -o thermophiles search-genomes --gtdb-taxon g__Thermus download-wf
-prokfinder run-on-cluster --queue high_mem --mem 256gb --cpus 32 -o thermophiles \
+prokfinder run-on-cluster --job-queue high_mem --job-memory 256gb --job-cpus 32 -o thermophiles \
     search-genomes --gtdb-taxon g__Thermus download-wf --use-gtdbtk-tree
 ```
 
@@ -595,8 +595,8 @@ put `run-on-cluster` before the other sub-commands:
 ```bash
 cd ~/prokfinder-scripts                    # the job runs in the folder it was submitted from
 prokfinder run-on-cluster setup            # results in ./prokfinder-results (outside git: .gitignore)
-prokfinder run-on-cluster --queue qtime --walltime 24:00:00 search-genomes -T 45:80 AND -O rod
-prokfinder run-on-cluster --queue high_mem --mem 256gb --cpus 32 download-wf --use-gtdbtk-tree
+prokfinder run-on-cluster --job-queue qtime --job-walltime 24:00:00 search-genomes -T 45:80 AND -O rod
+prokfinder run-on-cluster --job-queue high_mem --job-memory 256gb --job-cpus 32 download-wf --use-gtdbtk-tree
 ```
 
 What happens:
@@ -608,7 +608,7 @@ What happens:
    `skder` has `pyrodigal`; without `download-wf`, only `module load ncbi_datasets taxonkit`), makes the `prokfinder`
    command available (the `bin/` of the installation in the `PATH`, or the `prokfinder` module when it was loaded at
    submission; see [Installation](#on-a-cluster-or-server-pbs)) and runs `prokfinder` with the same command line,
-   without `run-on-cluster`, with `-p` and `--memory` equal to the CPUs and RAM of the job. `prokfinder.log` records
+   without `run-on-cluster`, with `--cpus` and `--memory` equal to the CPUs and RAM of the job. `prokfinder.log` records
    the job, the node, the queue, the CPUs, the RAM and the walltime.
 3. The script is sent to the queue with `qsub` (if `qsub` does not exist, Prokfinder exits with an error).
 4. The progress of the run is written **while the job runs** in `<results>/prokfinder.log` (follow it with
@@ -631,16 +631,20 @@ without PBS cannot be checked: if it is no longer running, delete `.prokfinder-r
 
 | Option | Default | Description |
 |---|---|---|
-| `--queue <queue>` | `roteamento` | submission queue (see below) |
-| `--mem <ram>` | `20gb` | RAM (`20gb`, `24000mb` or just the number in GB); **minimum 4 GB, and 23 GB with `download-wf`** (default 23 GB with `download-wf`): the GTDB-Tk ANI classification used 22 GB and has no low-memory mode. CheckM2 used 17.3 GB with 166 genomes and, with less than 18 GB, runs with `--lowmem` (slower, with a warning). In the `roteamento` queue, the limit is 24024 MB per job (the nodes have 23.5 GiB; `hinfo` shows 22.95 because it reads `kb` as 1000 bytes): `23gb` fits, `24gb` does not |
-| `--cpus <n>` | 20 | CPUs of the job (**minimum 4**) |
+| `--job-queue <queue>` | `roteamento` | submission queue (see below) |
+| `--job-memory <ram>` | `20gb` | RAM (`20gb`, `24000mb` or just the number in GB); **minimum 4 GB, and 23 GB with `download-wf`** (default 23 GB with `download-wf`): the GTDB-Tk ANI classification used 22 GB and has no low-memory mode. CheckM2 used 17.3 GB with 166 genomes and, with less than 18 GB, runs with `--lowmem` (slower, with a warning). In the `roteamento` queue, the limit is 24024 MB per job (the nodes have 23.5 GiB; `hinfo` shows 22.95 because it reads `kb` as 1000 bytes): `23gb` fits, `24gb` does not |
+| `--job-cpus <n>` | 20 | CPUs of the job (**minimum 4**) |
 
-PBS kills a job that uses more CPUs or RAM than it asked for. So the programs use the CPUs (`-p`) and the RAM
-(`--memory`) of the job, and Prokfinder refuses a `-p` or `--memory` larger than `--cpus` or `--mem`.
+PBS kills a job that uses more CPUs or RAM than it asked for. So there is a single source of values: with
+`run-on-cluster` the programs use exactly the CPUs and the RAM of the job (the job runs `prokfinder ... --cpus <job CPUs>
+--memory <job RAM>`), and the global `--cpus` and `--memory` are always **ignored**, with a warning. The programs get the
+RAM in whole GB, rounded down (`--job-memory 20000mb` gives them 19 GB). The old names `-p`/`--threads` (now `--cpus`) and
+`--queue`, `--mem`, `--walltime` (now `--job-queue`, `--job-memory`, `--job-walltime`) are errors that say the new name.
 
 | Option | Default | Description |
 |---|---|---|
-| `--walltime <HH:MM:SS>` | `2160:00:00` (`72:00:00` in `qtime`) | maximum run time of the job |
+| `--job-walltime <HH:MM:SS>` | `2160:00:00` (`72:00:00` in `qtime`) | maximum run time of the job |
+| `--cluster-profile <file>` | `cluster-profile.tsv` | queues, limits, defaults and modules of the cluster (see below) |
 | `--test` | | sends only a short job (queue `qtime`, 1 h: loading the modules, above all `busco`, takes more than 15 min) that loads the modules and shows the version of each program |
 | `--dry-run` | | only writes the `.pbs`, without submitting |
 
@@ -652,6 +656,12 @@ PBS kills a job that uses more CPUs or RAM than it asked for. So the programs us
 
 The limits of each queue are checked before the submission. `NCBI_API_KEY` is passed by `qsub` and is never written to
 the `.pbs` file.
+
+**Cluster profile.** The queues and their limits (RAM, CPUs, walltime), the default CPUs/RAM/queue, the environment
+modules and the module of Singularity/Apptainer are not in the code: they are in [`cluster-profile.tsv`](cluster-profile.tsv)
+(values of the UFV cluster; the format is in its header). To use another cluster, copy the file, change the values and give
+it with `prokfinder run-on-cluster --cluster-profile my-cluster.tsv ...` (`-h` shows the queues of the profile). The minimum
+resources that the programs need (4 CPUs, 4 GB, 8 GB for `download-wf`, 23 GB for the GTDB-Tk ANI) stay in the code.
 
 ---
 

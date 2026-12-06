@@ -60,16 +60,15 @@
       "description": "Reference databases directory (default: \\$HOME/prokfinder-refdb)"
     },
     {
-      "name": "--threads",
+      "name": "--cpus",
       "aliases": [
-        "-p",
-        "--threads"
+        "--cpus"
       ],
       "section": "global",
       "kind": "option",
       "takes_value": true,
       "argument": "<n>",
-      "description": "CPUs used by the programs (default: 4; with run-on-cluster, the CPUs of the job)"
+      "description": "CPUs used by the programs (default: 4; ignored with run-on-cluster: use --job-cpus)"
     },
     {
       "name": "--memory",
@@ -80,7 +79,7 @@
       "kind": "option",
       "takes_value": true,
       "argument": "<ram>",
-      "description": "RAM the programs may use: 16gb, 16000mb or the number in GB (default: the RAM of the computer; with run-on-cluster, the RAM of the job)"
+      "description": "RAM the programs may use: 16gb, 16000mb or the number in GB (default: the RAM of the computer; ignored with run-on-cluster: use --job-memory)"
     },
     {
       "name": "--from-source",
@@ -682,20 +681,20 @@
       "description": "Only write the job script (do not submit it)"
     },
     {
-      "name": "--queue",
+      "name": "--job-queue",
       "aliases": [
-        "--queue"
+        "--job-queue"
       ],
       "section": "run-on-cluster",
       "kind": "option",
       "takes_value": true,
       "argument": "<queue>",
-      "description": "Submission queue (default: roteamento). qtime: tests and short runs (walltime of at most 72:00:00); roteamento: common runs (at most 24024 MB of RAM per job); high_mem: runs that need a lot of RAM (25 GB or more; e.g., --use-gtdbtk-tree)"
+      "description": "Submission queue (default: the one of the cluster profile). On the UFV cluster: qtime (tests and short runs; walltime of at most 72:00:00), roteamento (common runs; at most 24024 MB of RAM per job) or high_mem (25 GB or more; e.g., --use-gtdbtk-tree)"
     },
     {
-      "name": "--mem",
+      "name": "--job-memory",
       "aliases": [
-        "--mem"
+        "--job-memory"
       ],
       "section": "run-on-cluster",
       "kind": "option",
@@ -704,26 +703,37 @@
       "description": "RAM of the job: 20gb, 20000mb or only the number in GB (default: 20gb, and"
     },
     {
-      "name": "--cpus",
+      "name": "--job-cpus",
       "aliases": [
-        "--cpus"
+        "--job-cpus"
       ],
       "section": "run-on-cluster",
       "kind": "option",
       "takes_value": true,
       "argument": "<n>",
-      "description": "CPUs of the job (default: 20; at least 4)"
+      "description": "CPUs of the job (default: 20; at least 4). The programs use all of them (--cpus is ignored with run-on-cluster)"
     },
     {
-      "name": "--walltime",
+      "name": "--job-walltime",
       "aliases": [
-        "--walltime"
+        "--job-walltime"
       ],
       "section": "run-on-cluster",
       "kind": "option",
       "takes_value": true,
-      "argument": "<HH:MM:SS>",
-      "description": "Maximum run time of the job (default: 2160:00:00; 72:00:00 with qtime)"
+      "argument": "<time>",
+      "description": "Maximum run time of the job, HH:MM:SS (default: 2160:00:00; 72:00:00 with qtime)"
+    },
+    {
+      "name": "--cluster-profile",
+      "aliases": [
+        "--cluster-profile"
+      ],
+      "section": "run-on-cluster",
+      "kind": "option",
+      "takes_value": true,
+      "argument": "<file>",
+      "description": "Queues, limits, defaults and modules of the cluster (default: cluster-profile.tsv of this installation, with the values of the UFV cluster)"
     }
   ],
   "modules": [
@@ -899,7 +909,7 @@
         "submit-prokfinder-pbs.sh - Prokfinder module (run-on-cluster): execution on a cluster with the PBS queue manager",
         "main-prokfinder.sh with the given arguments, then sends it to the queue with qsub. It is called by",
         "Usage:",
-        "submit-prokfinder-pbs.sh [resources] [--dry-run] -- <main-prokfinder.sh arguments>   submit a Prokfinder run",
+        "submit-prokfinder-pbs.sh [--job-queue Q] [--job-memory RAM] [--job-cpus N] [--job-walltime T] [--cluster-profile FILE]",
         "submit-prokfinder-pbs.sh --test [--dry-run]                                         submit a short job that only"
       ],
       "language": "bash"
@@ -1060,6 +1070,26 @@
       "name": "pf_memory_gb",
       "summary": "Prints an amount of RAM in GB, rounded down: \"20gb\", \"20g\" or \"20\" -> 20; \"24000mb\" -> 23. Returns 1 (prints nothing) if the format is invalid.",
       "usage": "Usage: pf_memory_gb <ram>"
+    },
+    {
+      "name": "pf_profile_value",
+      "summary": "Cluster profile (cluster-profile.tsv; format in its header): queues, limits, defaults and modules of a cluster. Prints the value of a KEY line (the second column; empty when the key is missing or has no value)",
+      "usage": "Usage: pf_profile_value <profile> <KEY>"
+    },
+    {
+      "name": "pf_profile_queue",
+      "summary": "Prints a field of a QUEUE line: min_mb, max_mb, max_cpus, max_walltime_hours or default_walltime (nothing when the queue is not in the profile)",
+      "usage": "Usage: pf_profile_queue <profile> <queue> <field>"
+    },
+    {
+      "name": "pf_profile_queues",
+      "summary": "Prints the names of the queues of the profile, separated by commas",
+      "usage": "Usage: pf_profile_queues <profile>"
+    },
+    {
+      "name": "pf_profile_check",
+      "summary": "Checks that a profile has every key that run-on-cluster reads, at least one queue (with the numbers it needs) and a default queue that exists. Prints each problem on stderr; returns 1 if there is any.",
+      "usage": "Usage: pf_profile_check <profile>"
     },
     {
       "name": "pf_system_memory_gb",

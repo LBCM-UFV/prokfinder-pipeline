@@ -45,7 +45,7 @@ modules/                    one script per step; each one runs alone too (-h sho
   dereplicate-genomes.sh                         9  skDER or CiDDER inside each leaf (--determine-clusters: nearest representative)
   summarize-final-results.sh (+ plot-statistics.R) 10 tables and graphs
   export-genome-database.sh                      11 GENOME-DATABASE: genomes, proteins, genes, metadata, MD5 (hard links)
-  submit-prokfinder-pbs.sh                       run-on-cluster
+  submit-prokfinder-pbs.sh                       run-on-cluster (reads cluster-profile.tsv)
 install.sh                  puts the `prokfinder` command in the PATH (link to main-prokfinder.sh, or --container wrapper that
                             calls docker/prokfinder-docker.sh or docker/prokfinder-singularity.sh); bin/prokfinder is a
                             relative link used by the PBS job (run-on-cluster) and by modulefiles/prokfinder/<version>
@@ -54,6 +54,7 @@ docker/                     Dockerfile (micromamba; CheckM2, BUSCO and GTDB-Tk i
                             Dockerfile: run it after changing an env-*.yml), prokfinder-docker.sh and prokfinder-singularity.sh; image published
                             by .github/workflows/docker-publish.yml (sha-<commit> on push, release tag + latest on release)
 refdb-zenodo.tsv            Zenodo record and MD5 of the reference database packages downloaded by setup
+cluster-profile.tsv         queues, limits, defaults and modules of the cluster, read by run-on-cluster (values of the UFV cluster)
 tools/build-catalog.py      writes catalog.json
 tests/                      bats-core tests (run-tests.sh; levels unit, cli, module, e2e; see "Testing")
 ```
@@ -92,7 +93,11 @@ under an exclusive `flock` on `<refdb>/.taxdump.lock`; `search-genomes` reads th
   `update_cache`) keyed by accession and file modification time; a run never recomputes what did not change.
 - **Programs from conda environments** are called with `run_in_own_env <program>` (otherwise another environment's
   python3 may be used; this broke BUSCO on the cluster).
-- **Resources**: programs use `-p` CPUs and `--memory` GB; never more than a PBS job asked for.
+- **Resources**: programs use `--cpus` CPUs and `--memory` GB; never more than a PBS job asked for. With `run-on-cluster` the
+  only source is the job (`--job-cpus`, `--job-memory`, `--job-queue`, `--job-walltime`): the job runs `prokfinder --cpus <job CPUs>
+  --memory <job RAM>` and the global `--cpus`/`--memory` are ignored (warning). **Values of a cluster (queues, limits, defaults,
+  modules) live only in `cluster-profile.tsv`** (`--cluster-profile`), read with `pf_profile_*`; never hard-code them. The minimum
+  resources of the programs stay in `lib/common.sh` (`PF_*_MIN_MEMORY_GB`) and in `modules/submit-prokfinder-pbs.sh`.
 - **The taxonomy of the results is GTDB only.** NCBI TaxIDs are used to filter the search (`-t`, `-N`) and to link
   BacDive, and always **normalized** first: `setup` downloads the NCBI taxdump (`<refdb>/NCBI/TAXDUMP`) and
   `modules/normalize-ncbi-taxids.sh` writes the current TaxID of each genome next to the reference tables

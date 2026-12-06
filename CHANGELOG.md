@@ -9,6 +9,10 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
 ## [Unreleased]
 
 ### Added
+- `cluster-profile.tsv` and `run-on-cluster --cluster-profile <file>`: the queues of the cluster and their limits (RAM, CPUs,
+  walltime), the default CPUs/RAM/queue, the environment modules and the module of Singularity/Apptainer are no longer in
+  `modules/submit-prokfinder-pbs.sh`. The file has the values of the UFV cluster; another cluster uses its own file. New
+  functions `pf_profile_value`, `pf_profile_queue`, `pf_profile_queues` and `pf_profile_check` in `lib/common.sh`.
 - The `prokfinder` command. `install.sh` links `<prefix>/bin/prokfinder` (default `~/.local/bin`) to `main-prokfinder.sh`
   (`--add-to-path` writes a block in `~/.bashrc` that does not repeat entries, `--uninstall` removes the link and the block,
   and a `prokfinder` that it did not create is never overwritten). `--container docker|singularity|apptainer [--image <image>]`
@@ -61,6 +65,14 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
   overwrote one another).
 
 ### Changed
+- **CPUs and RAM have one source of values.** The global CPU option is now `--cpus` (it was `-p/--threads`; `-p` was removed)
+  and the options of `run-on-cluster` are `--job-queue`, `--job-memory`, `--job-cpus` and `--job-walltime` (they were
+  `--queue`, `--mem`, `--cpus` and `--walltime`). With `run-on-cluster` the global `--cpus` and `--memory` are always
+  ignored (with a warning) and the job runs `prokfinder --cpus <CPUs of the job> --memory <RAM of the job>`: before, a
+  smaller value given by the user was used without a warning and a larger one stopped the submission. The old names
+  are errors that say the new one; a `run-on-cluster --cpus 8` of an old command is not an error (`--cpus` is now global):
+  it is ignored with the warning. The programs get the RAM in whole GB, rounded down. `parameters.tsv` records `--cpus`
+  (it was `--threads`).
 - **BUSCO is now optional and off by default**: `download-wf --run-busco` runs it (on the genomes approved by CheckM2, as
   before); without the flag its columns are `NULL`, `busco` is not required, its lineages are not downloaded and the
   `run-on-cluster` job does not load the (slow) `busco` module. `--skip-busco` was removed (it now gives an error that
