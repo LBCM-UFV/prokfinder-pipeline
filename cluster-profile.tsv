@@ -1,0 +1,34 @@
+# Cluster profile read by "prokfinder run-on-cluster" (lib/common.sh: pf_profile_*; the file of another cluster is chosen with
+# run-on-cluster --cluster-profile <file>). TAB-separated: <KEY><TAB><value>; lines that start with # are comments.
+#
+#   NAME                 name of the cluster (shown in the log)
+#   MODULE_INIT          script that makes the "module" command available in a job
+#   MODULES              environment modules loaded by a download-wf job (busco is dropped without download-wf --run-busco)
+#   OPTIONAL_MODULES     loaded when available (graphs of the final results); empty = none
+#   SEARCH_MODULES       modules of a job that does not run download-wf (setup, search-genomes)
+#   JOB_NAME             name of the job; DEFAULT_QUEUE/CPUS/MEMORY_GB: values when run-on-cluster has no --job-queue,
+#                        --job-cpus or --job-memory (download-wf asks for at least PF_GTDBTK_ANI_MIN_MEMORY_GB)
+#   TEST_*               the short job of run-on-cluster --test
+#   CONTAINER_*          Singularity/Apptainer program and its environment module (reserved for run-on-cluster --container)
+#   QUEUE                <name> <min RAM MB> <max RAM MB> <max CPUs> <max walltime in hours> <default walltime HH:MM:SS>
+#                        <walltime required: yes|no>. The limits are checked before the submission.
+# Values of the UFV cluster (cluster.dti.ufv.br; the nodes of the common queues have 23.5 GiB: 24024 MB is the limit of a job).
+NAME	UFV
+MODULE_INIT	/etc/profile.d/modules.sh
+MODULES	seqkit checkm2 busco ncbi_datasets gtdbtk taxonkit skder
+OPTIONAL_MODULES	r
+SEARCH_MODULES	ncbi_datasets taxonkit
+JOB_NAME	prokfinder
+DEFAULT_QUEUE	roteamento
+DEFAULT_CPUS	20
+DEFAULT_MEMORY_GB	20
+TEST_JOB_NAME	prokfinder_test
+TEST_QUEUE	qtime
+TEST_CPUS	1
+TEST_MEMORY	2gb
+TEST_WALLTIME	01:00:00
+CONTAINER_ENGINE	singularity
+CONTAINER_MODULE	singularity/3.8.7
+QUEUE	roteamento	0	24024	96	2160	2160:00:00	no
+QUEUE	qtime	0	24024	96	72	72:00:00	yes
+QUEUE	high_mem	25600	524288	64	2160	2160:00:00	no

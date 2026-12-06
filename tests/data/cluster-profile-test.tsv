@@ -1,0 +1,19 @@
+# Cluster profile of another cluster, to test that no value of the UFV cluster is in the code (tests/unit, tests/cli)
+NAME	TESTCLUSTER
+MODULE_INIT	/dev/null
+MODULES	modA busco modB
+OPTIONAL_MODULES	modOpt
+SEARCH_MODULES	modSearch
+JOB_NAME	pfjob
+DEFAULT_QUEUE	small
+DEFAULT_CPUS	6
+DEFAULT_MEMORY_GB	5
+TEST_JOB_NAME	pfjob_test
+TEST_QUEUE	small
+TEST_CPUS	1
+TEST_MEMORY	1gb
+TEST_WALLTIME	00:30:00
+CONTAINER_ENGINE	apptainer
+CONTAINER_MODULE	apptainer/1.2
+QUEUE	small	0	30000	12	24	12:00:00	no
+QUEUE	big	30001	200000	48	100	100:00:00	yes
