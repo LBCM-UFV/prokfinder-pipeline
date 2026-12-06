@@ -500,12 +500,12 @@ pf_profile_value() {
     awk -F'\t' -v key="$2" '{ sub(/\r$/, "") } $1 == key { print $2; exit }' "$1"
 }
 
-# Prints a field of a QUEUE line: min_mb, max_mb, max_cpus, max_walltime_hours, default_walltime or walltime_required
+# Prints a field of a QUEUE line: min_mb, max_mb, max_cpus, max_walltime_hours or default_walltime
 # (nothing when the queue is not in the profile)
 # Usage: pf_profile_queue <profile> <queue> <field>
 pf_profile_queue() {
     awk -F'\t' -v queue="$2" -v field="$3" '
-        BEGIN { n = split("min_mb max_mb max_cpus max_walltime_hours default_walltime walltime_required", names, " ")
+        BEGIN { n = split("min_mb max_mb max_cpus max_walltime_hours default_walltime", names, " ")
                 for (i = 1; i <= n; i++) if (names[i] == field) col = i + 2 }
         { sub(/\r$/, "") }
         $1 == "QUEUE" && $2 == queue && col { print $col; exit }' "$1"
@@ -538,7 +538,7 @@ pf_profile_check() {
         ERRORS=$((ERRORS + 1))
     fi
     for QUEUE in $(pf_profile_queues "${FILE}" | tr ',' ' ') ; do
-        for FIELD in min_mb max_mb max_cpus max_walltime_hours default_walltime walltime_required; do
+        for FIELD in min_mb max_mb max_cpus max_walltime_hours default_walltime; do
             if [[ -z "$(pf_profile_queue "${FILE}" "${QUEUE}" "${FIELD}")" ]]; then
                 echo "cluster profile ${FILE}: the queue ${QUEUE} has no ${FIELD}" >&2
                 ERRORS=$((ERRORS + 1))

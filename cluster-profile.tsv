@@ -10,8 +10,8 @@
 #                        --job-cpus or --job-memory (download-wf asks for at least PF_GTDBTK_ANI_MIN_MEMORY_GB)
 #   TEST_*               the short job of run-on-cluster --test
 #   CONTAINER_*          Singularity/Apptainer program and its environment module (reserved for run-on-cluster --container)
-#   QUEUE                <name> <min RAM MB> <max RAM MB> <max CPUs> <max walltime in hours> <default walltime HH:MM:SS>
-#                        <walltime required: yes|no>. The limits are checked before the submission.
+#   QUEUE                <name> <min RAM MB> <max RAM MB> <max CPUs> <max walltime in hours> <default walltime HH:MM:SS>.
+#                        The limits are checked before the submission; the job always gets a walltime (the default one).
 # Values of the UFV cluster (cluster.dti.ufv.br; the nodes of the common queues have 23.5 GiB: 24024 MB is the limit of a job).
 NAME	UFV
 MODULE_INIT	/etc/profile.d/modules.sh
@@ -29,6 +29,6 @@ TEST_MEMORY	2gb
 TEST_WALLTIME	01:00:00
 CONTAINER_ENGINE	singularity
 CONTAINER_MODULE	singularity/3.8.7
-QUEUE	roteamento	0	24024	96	2160	2160:00:00	no
-QUEUE	qtime	0	24024	96	72	72:00:00	yes
-QUEUE	high_mem	25600	524288	64	2160	2160:00:00	no
+QUEUE	roteamento	0	24024	96	2160	2160:00:00
+QUEUE	qtime	0	24024	96	72	72:00:00
+QUEUE	high_mem	25600	524288	64	2160	2160:00:00

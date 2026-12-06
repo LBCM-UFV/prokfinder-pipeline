@@ -44,7 +44,7 @@ fake_env() {
 run_wf() {
     local RESULTS="$1"
     shift
-    bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o "${RESULTS}" -p 2 --memory 23 search-genomes -a "${ACCESSIONS}" \
+    bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o "${RESULTS}" --cpus 2 --memory 23 search-genomes -a "${ACCESSIONS}" \
         download-wf --run-busco "$@"
 }
 
@@ -53,7 +53,7 @@ run_wf() {
 run_wf_default() {
     local RESULTS="$1"
     shift
-    bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o "${RESULTS}" -p 2 --memory 23 search-genomes -a "${ACCESSIONS}" \
+    bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o "${RESULTS}" --cpus 2 --memory 23 search-genomes -a "${ACCESSIONS}" \
         download-wf "$@"
 }
 
@@ -138,7 +138,7 @@ assert_value() {
     assert_expected_tsv download-wf/parameters.tsv "$(portable_tsv "${FINAL}/parameters.tsv")" VALUE
     assert_value "${FINAL}/parameters.tsv" --derep-ani VALUE 99.5
     assert_value "${FINAL}/parameters.tsv" --max-n-bases VALUE 100000
-    assert_value "${FINAL}/parameters.tsv" --threads VALUE 2
+    assert_value "${FINAL}/parameters.tsv" --cpus VALUE 2
     assert_value "${FINAL}/parameters.tsv" --memory VALUE 23gb
     assert_value "${FINAL}/parameters.tsv" selected_genomes VALUE 7
 }
@@ -540,12 +540,12 @@ assert_value() {
 
 @test "--memory below 18 GB: CheckM2 runs with --lowmem and a warning; with 18 GB, in its normal mode" {
     # (HB8 is in the GTDB tables, so the GTDB-Tk ANI, which needs 23 GB, does not run)
-    run bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o lowmem -p 2 --memory 4 search-genomes -a "${HB8}" download-wf
+    run bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o lowmem --cpus 2 --memory 4 search-genomes -a "${HB8}" download-wf
     assert_success
     assert_output_contains "it runs with --lowmem, which may take longer"
     run count_calls '^checkm2 predict .*--lowmem'
     assert_output_equals "1"
-    run bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o results -p 2 --memory 18 search-genomes -a "${HB8}" download-wf
+    run bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o results --cpus 2 --memory 18 search-genomes -a "${HB8}" download-wf
     assert_success
     refute_output_contains "--lowmem"
     run count_calls '^checkm2 predict .*--lowmem'
@@ -554,7 +554,7 @@ assert_value() {
 
 @test "--memory below 23 GB: the GTDB-Tk ANI stops with a clear error before running (it has no low-memory mode)" {
     # (a genome of the GTDB tables does not need the ANI, so only one that is not in them is affected)
-    run bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o results -p 2 --memory 20 search-genomes -a "${NOT_IN_GTDB}" download-wf
+    run bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o results --cpus 2 --memory 20 search-genomes -a "${NOT_IN_GTDB}" download-wf
     assert_failure
     assert_output_contains "gtdbtk ani_rep needs at least 23 GB of RAM and --memory is 20 GB"
     run count_calls '^gtdbtk ani_rep'

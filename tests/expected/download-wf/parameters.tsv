@@ -1,4 +1,5 @@
 PARAMETER
+--cpus
 --decompress
 --derep-ani
 --derep-method
@@ -15,7 +16,6 @@ PARAMETER
 --min-n50
 --refdb-dir
 --run-busco
---threads
 --use-gtdbtk-tree
 assembly_source
 command
