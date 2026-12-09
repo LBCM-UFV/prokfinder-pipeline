@@ -13,16 +13,18 @@
 # Re-execution: the result of each genome is kept in a cache table with the modification time of the genome file, so
 # only new or changed genomes are predicted again.
 #
-# The genes are always predicted a second time with closed ends (Pyrodigal -c: no gene runs off a contig edge) and only
-# the proteins are kept, in COMPLETE-GENES/. They are the proteins CiDDER reads (it predicts with -c itself), and the
-# complete, non-fragmented genes can also serve as a quality mark of the genome (e.g., before functional annotation).
-# The .faa of the first pass is never rewritten.
+# The prediction has every gene, complete or fragmented: Pyrodigal marks each one with partial=XY in the headers of the
+# .faa/.ffn and in the .gff (00 = complete; 10 = runs off the left contig edge; 01 = off the right edge; 11 = both).
+# With --complete-genes, the complete genes (partial=00) are also copied to ONLY-COMPLETE-GENES/: a filter of the same
+# prediction (same IDs, coordinates and sequences; Pyrodigal does not run again). CiDDER reads these proteins
+# (download-wf --predict-complete-genes, or --derep-method cidder). The column PREDICTED_COMPLETE_GENES is always written.
 #
 # Usage: predict-genes-pyrodigal.sh -l <accession_list> -i <clean_genomes_dir> -o <genes_dir> -t <table> [-p <threads>]
+#            [--complete-genes]
 #
 # Output:
 #   <genes_dir>/<ACCESSION>.faa / .ffn / .gff   proteins, gene sequences and coordinates
-#   <genes_dir>/COMPLETE-GENES/<ACCESSION>.faa  proteins of the complete genes only
+#   <genes_dir>/ONLY-COMPLETE-GENES/<ACCESSION>.faa / .ffn / .gff   only the complete genes (with --complete-genes)
 #   <genes_dir>/gene-prediction-cache.tsv
 #   <table>: ASSEMBLY_ACCESSION GENE_CALLING_MODE TRANSLATION_TABLE CODING_DENSITY_TABLE11 CODING_DENSITY_TABLE4
 #            PREDICTED_GENES PROTEIN_FILE GENE_PREDICTION_STATUS (PREDICTED | FAILED) PREDICTED_COMPLETE_GENES
@@ -36,15 +38,18 @@ source "${SCRIPT_DIR}/../lib/common.sh"
 usage() {
     cat << EOF
 Usage: $(basename "$0") -l <accession_list> -i <clean_genomes_dir> -o <genes_dir> -t <table> [-p <threads>]
+           [--complete-genes]
 
   -l <file>         Accessions whose genes are predicted (one per line)
   -i <dir>          Folder with the clean genomes (<ACCESSION>.fna or .fna.gz)
   -o <dir>          Folder of the predicted genes (.faa, .ffn, .gff)
   -t <file>         Result table (one row per genome)
   -p <n>            Genomes predicted at the same time (default: 4)
+  --complete-genes  Also copy the complete genes (partial=00: no end runs off a contig edge) of the prediction to
+                    <genes_dir>/ONLY-COMPLETE-GENES/<ACCESSION>.faa/.ffn/.gff (a filter; Pyrodigal does not run again).
+                    CiDDER reads these proteins
 
-The proteins of the genes that do not run off a contig edge (Pyrodigal -c) are also written, to
-<genes_dir>/COMPLETE-GENES/<ACCESSION>.faa (CiDDER reads them).
+The prediction itself always has every gene, complete or fragmented; PREDICTED_COMPLETE_GENES counts the complete ones.
 
 Needs Python 3 with the package pyrodigal (on the UFV cluster, the Python of the skder module has it).
 EOF
@@ -56,6 +61,7 @@ CLEAN_DIR=""
 GENES_DIR=""
 TABLE=""
 THREADS=4
+COMPLETE_GENES=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -64,6 +70,7 @@ while [[ $# -gt 0 ]]; do
         -o) GENES_DIR="${2%/}"; shift 2 ;;
         -t) TABLE="$2"; shift 2 ;;
         -p) THREADS="$2"; shift 2 ;;
+        --complete-genes) COMPLETE_GENES=1; shift ;;
         -h|--help) usage 0 ;;
         *) log "error" "Invalid option: $1"; usage ;;
     esac
@@ -140,36 +147,51 @@ awk -F'\t' -v OFS='\t' -v params="${PARAMS}" -v legacy="${LEGACY_PARAMS}" '
     }
 ' "${CACHE}" <(printf 'header\n'; cat "${GENOMES}") > "${TABLE}"
 
-# 4. Proteins of the complete genes only: a second prediction with closed ends and the mode and table of the first one.
-# The .faa of the first pass is not rewritten (the caches of CheckM2, BUSCO and GTDB-Tk use it).
-COMPLETE_DIR="${GENES_DIR}/COMPLETE-GENES"
-mkdir -p "${COMPLETE_DIR}"
-: > "${WORK_DIR}/complete-pending.tsv"
-while IFS=$'\t' read -r ACC MODE TABLE_ID; do
-    if [[ ! -e "${COMPLETE_DIR}/${ACC}.faa" || "${GENES_DIR}/${ACC}.faa" -nt "${COMPLETE_DIR}/${ACC}.faa" ]]; then
-        awk -F'\t' -v acc="${ACC}" -v mode="${MODE}" -v table="${TABLE_ID}" -v OFS='\t' \
-            '$1 == acc { print $1, $2, mode, table }' "${GENOMES}" >> "${WORK_DIR}/complete-pending.tsv"
-    fi
-done < <(awk -F'\t' -v OFS='\t' 'NR > 1 && $8 == "PREDICTED" { print $1, $2, $3 }' "${TABLE}")
-N_COMPLETE_PENDING="$(count_lines "${WORK_DIR}/complete-pending.tsv")"
-log "message" "Complete genes (closed ends, as CiDDER predicts): ${N_COMPLETE_PENDING} genome(s) to predict -> ${COMPLETE_DIR}"
-if [[ "${N_COMPLETE_PENDING}" -gt 0 ]]; then
-    "${PYTHON}" "${SCRIPT_DIR}/predict-genes-pyrodigal.py" --complete-only --genomes "${WORK_DIR}/complete-pending.tsv" \
-        --out-dir "${COMPLETE_DIR}" --table "${WORK_DIR}/complete-done.tsv" --threads "${THREADS}" \
-        || die "predict-genes-pyrodigal.py (complete genes) failed."
-fi
+# 4. Complete genes (partial=00 in the header written by Pyrodigal). PREDICTED_COMPLETE_GENES is always counted; with
+# --complete-genes the complete genes are also copied, filtered from the prediction, to ONLY-COMPLETE-GENES/ (records whose
+# file is missing or older than the .faa of the prediction). The files of the prediction are never rewritten.
+COMPLETE_DIR="${GENES_DIR}/ONLY-COMPLETE-GENES"
+awk -F'\t' 'NR > 1 && $8 == "PREDICTED" { print $1 }' "${TABLE}" > "${WORK_DIR}/predicted.txt"
 : > "${WORK_DIR}/complete-counts.tsv"
 while IFS= read -r ACC; do
-    if [[ -e "${COMPLETE_DIR}/${ACC}.faa" ]]; then
-        awk -v acc="${ACC}" 'BEGIN { OFS = "\t" } /^>/ { n++ } END { print acc, n + 0 }' "${COMPLETE_DIR}/${ACC}.faa"
-    fi
-done < <(awk -F'\t' 'NR > 1 && $8 == "PREDICTED" { print $1 }' "${TABLE}") >> "${WORK_DIR}/complete-counts.tsv"
+    awk -v acc="${ACC}" 'BEGIN { OFS = "\t" } /^>/ && /partial=00/ { n++ } END { print acc, n + 0 }' "${GENES_DIR}/${ACC}.faa"
+done < "${WORK_DIR}/predicted.txt" >> "${WORK_DIR}/complete-counts.tsv"
 awk -F'\t' -v OFS='\t' '
     FILENAME == ARGV[1] { n[$1] = $2; next }   # (NR == FNR would also match the table when the counts are empty)
     FNR == 1 { print $0, "PREDICTED_COMPLETE_GENES"; next }
     { print $0, ($1 in n ? n[$1] : "NULL") }
 ' "${WORK_DIR}/complete-counts.tsv" "${TABLE}" > "${WORK_DIR}/table-with-complete.tsv"
 cp "${WORK_DIR}/table-with-complete.tsv" "${TABLE}"
+
+# Copies to <out> the records of a FASTA file whose header has partial=00 (the header and its sequence lines)
+filter_complete_fasta() {
+    awk '/^>/ { keep = ($0 ~ /partial=00/) } keep' "$1" > "$2"
+}
+# Copies to <out> the comment lines of a GFF file and its feature lines with partial=00
+filter_complete_gff() {
+    awk -F'\t' '/^#/ || $9 ~ /(^|;)partial=00(;|$)/' "$1" > "$2"
+}
+
+if [[ "${COMPLETE_GENES}" -eq 1 ]]; then
+    mkdir -p "${COMPLETE_DIR}"
+    N_FILTERED=0
+    while IFS= read -r ACC; do
+        if [[ -e "${COMPLETE_DIR}/${ACC}.faa" && ! "${GENES_DIR}/${ACC}.faa" -nt "${COMPLETE_DIR}/${ACC}.faa" \
+              && -e "${COMPLETE_DIR}/${ACC}.ffn" && -e "${COMPLETE_DIR}/${ACC}.gff" ]]; then
+            continue
+        fi
+        # (the .faa is moved last: it is what the next run checks)
+        filter_complete_fasta "${GENES_DIR}/${ACC}.ffn" "${WORK_DIR}/${ACC}.ffn"
+        filter_complete_gff "${GENES_DIR}/${ACC}.gff" "${WORK_DIR}/${ACC}.gff"
+        filter_complete_fasta "${GENES_DIR}/${ACC}.faa" "${WORK_DIR}/${ACC}.faa"
+        mv "${WORK_DIR}/${ACC}.ffn" "${WORK_DIR}/${ACC}.gff" "${COMPLETE_DIR}/"
+        mv "${WORK_DIR}/${ACC}.faa" "${COMPLETE_DIR}/"
+        N_FILTERED=$((N_FILTERED + 1))
+    done < "${WORK_DIR}/predicted.txt"
+    log "message" "Complete genes (partial=00, filtered from the prediction): ${N_FILTERED} genome(s) written -> ${COMPLETE_DIR}"
+else
+    log "message" "Complete genes counted in PREDICTED_COMPLETE_GENES; ONLY-COMPLETE-GENES/ not written (download-wf --predict-complete-genes, or --derep-method cidder, writes it)."
+fi
 
 N_OK="$(awk -F'\t' 'NR > 1 && $8 == "PREDICTED"' "${TABLE}" | wc -l)"
 N_TABLE4="$(awk -F'\t' 'NR > 1 && $8 == "PREDICTED" && $3 == "4"' "${TABLE}" | wc -l)"

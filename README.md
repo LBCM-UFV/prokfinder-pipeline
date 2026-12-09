@@ -468,7 +468,10 @@ It uses the genomes of the last `search-genomes` of the same results folder (`-o
    CheckM2, BUSCO, GTDB-Tk and CiDDER. *Single* mode with the translation table chosen as in GTDB-Tk: table 4 when the
    coding density with it is more than 5 points higher than with table 11 and above 70 % (e.g., *Mycoplasma*);
    otherwise, table 11. Only genomes with less than 100 kbp (too short to train Prodigal) use the *meta* mode; MAGs use
-   the *single* mode, like isolates (see below).
+   the *single* mode, like isolates (see below). The prediction has **every gene, complete or fragmented**: Pyrodigal marks
+   each one with `partial=XY` in the header of the `.faa`/`.ffn` and in the `.gff` (`00` complete; `10` runs off the left
+   edge of its contig; `01` off the right edge; `11` both). `PREDICTED_COMPLETE_GENES` counts the complete ones, and with
+   `--predict-complete-genes` they are also written to `GENOME-GENES/ONLY-COMPLETE-GENES/` (see below).
 5. **Biological evaluation** on the proteins: CheckM2 (`predict --genes`: completeness and contamination, which
    filter) and, **only with `--run-busco`**, BUSCO (`--mode proteins`, only on the genomes approved by CheckM2:
    complete, single-copy, duplicated, fragmented and missing orthologs; recorded, does not filter; without the flag
@@ -492,6 +495,7 @@ It uses the genomes of the last `search-genomes` of the same results folder (`-o
 | | `--min-n50 <bp>` | 5000 | minimum N50 |
 | Quality | `--min-completeness <%>` | 75 | minimum completeness (CheckM2) |
 | | `--max-contamination <%>` | 5 | maximum contamination (CheckM2) |
+| Genes | `--predict-complete-genes` | off | Pyrodigal always predicts every gene, complete or fragmented (`GENOME-GENES/`). This also writes the complete genes (both ends inside their contig, `partial=00`), **filtered from that prediction** (Pyrodigal does not run again), to `GENOME-GENES/ONLY-COMPLETE-GENES/<ACCESSION>.faa/.ffn/.gff`. Always done with `--derep-method cidder`, which reads them |
 | | `--run-busco` | off | also runs BUSCO (it takes a long time and does not filter): needs `busco` and downloads the lineage to `<refdb>/BUSCO` |
 | Taxonomy | `--use-gtdbtk-tree` | off | places in the GTDB tree the genomes that are not in the tables nor were classified by ANI (**needs > 200 GB of RAM**: queue `high_mem`) |
 | Dereplication | `--derep-method <m>` | `skder` | `skder` (by genetic identity, ANI) or `cidder` (by gene repertoire: clustering of the proteins with CD-HIT, default CiDDER parameters); see [skDER or CiDDER?](#skder-or-cidder) |
@@ -573,11 +577,12 @@ taxonomy columns and does **not** change the choice of the representatives.
 
 **CiDDER and the proteomes.** With `--derep-method cidder`, CiDDER reads the proteins that Pyrodigal already predicted
 (genes are predicted only once), but only those of the **complete genes**: CiDDER, when it predicts by itself, uses
-Pyrodigal with `-c` (no partial genes at the contig edges), so Prokfinder runs Pyrodigal a second time in that mode and
-writes `GENOME-GENES/COMPLETE-GENES/<ACCESSION>.faa` (the column `PREDICTED_COMPLETE_GENES` counts these genes; the
-`.faa` files with complete and partial genes, used by CheckM2, BUSCO and GTDB-Tk, do not change). This second
-prediction is made **always**, with any dereplication method: non-fragmented genes also serve as a quality seal of the
-genome in later uses, such as functional annotation. This requires **CiDDER 1.3.7 or newer**: 1.3.6 (the version of the
+Pyrodigal with `-c` (no partial genes at the contig edges), so Prokfinder gives it the proteins of the genes with
+`partial=00`, filtered from the prediction and written to `GENOME-GENES/ONLY-COMPLETE-GENES/<ACCESSION>.faa` (the same
+genes, IDs and coordinates as in `GENOME-GENES/`; it differs from a new Pyrodigal run with `-c` by about one start site per
+genome). The `.faa` files with complete and partial genes, used by CheckM2, BUSCO and GTDB-Tk, do not change. This folder
+is written with `--derep-method cidder`, or with any method when `--predict-complete-genes` is given (non-fragmented genes
+also serve as a quality seal of the genome in later uses, such as functional annotation). This requires **CiDDER 1.3.7 or newer**: 1.3.6 (the version of the
 `skder` module of the cluster) fails when it receives only proteomes. With an older CiDDER, Prokfinder logs **a
 warning** and hands the genomes to CiDDER, which then **predicts the genes again** (translation table 11, not the
 Pyrodigal genes); the dereplication summary shows `CIDDER_INPUT = genomes`. With 1.3.7 or newer, a CiDDER failure on
@@ -702,7 +707,8 @@ prokfinder-results/
     ├── GENOME-FILES/
     │   ├── raw_genomes/<ACCESSION>.fna                # complete FASTA
     │   └── clean_genomes/<ACCESSION>.fna              # without small contigs, sorted and renamed
-    ├── GENOME-GENES/                                  # <ACCESSION>.faa/.ffn/.gff (Pyrodigal) and gene-prediction.tsv
+    ├── GENOME-GENES/                                  # <ACCESSION>.faa/.ffn/.gff (Pyrodigal, every gene) and gene-prediction.tsv
+    │   └── ONLY-COMPLETE-GENES/                       # only the complete genes, same files (--predict-complete-genes or cidder)
     ├── GENOME-QUALITY/                                # genome-structure.tsv (seqkit), genome-quality.tsv (CheckM2, BUSCO)
     ├── GENOME-TAXONOMY/                               # genome-taxonomy.tsv, taxonomy-classification.tsv (method of
     │                                                  # each genome), NON-CLASSIFIED-GENOMES-BY-GTDB.txt, GTDBTK-RESULTS/

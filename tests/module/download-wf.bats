@@ -45,10 +45,11 @@ run_wf() {
     local RESULTS="$1"
     shift
     bash "${PF_MAIN}" --refdb-dir "${REFDB}" -o "${RESULTS}" --cpus 2 --memory 23 search-genomes -a "${ACCESSIONS}" \
-        download-wf --run-busco "$@"
+        download-wf --run-busco --predict-complete-genes "$@"
 }
 
-# The same run with the default options of download-wf (BUSCO is off by default: the other tests ask for it)
+# The same run with the default options of download-wf (BUSCO and the folder of the complete genes are off by default:
+# the other tests ask for them)
 # Usage: run_wf_default <results_dir> [download-wf options]
 run_wf_default() {
     local RESULTS="$1"
@@ -379,29 +380,66 @@ assert_value() {
     assert_value "$(metadata "${BASE}")" "${HB8}" GTDB_TYPE_MATERIAL "type strain of species"
 }
 
-@test "the proteins of the complete genes are always predicted (closed ends); the first-pass proteins are not rewritten" {
-    # with the default method (skDER), which does not read them
-    local COMPLETE="${BASE}/OUTPUT/GENOME-GENES/COMPLETE-GENES"
-    local FIRST_PASS="${BASE}/OUTPUT/GENOME-GENES/${HB8}.faa"
-    assert_file_exists "${COMPLETE}/${HB8}.faa"
-    # no gene runs off a contig edge
-    run grep -hE 'partial=(01|10|11)' "${COMPLETE}/${HB8}.faa" "${COMPLETE}/${HB27}.faa"
+@test "with --predict-complete-genes, ONLY-COMPLETE-GENES is a filter of the prediction (partial=00): nothing is predicted again" {
+    local GENES="${BASE}/OUTPUT/GENOME-GENES"
+    local COMPLETE="${GENES}/ONLY-COMPLETE-GENES"
+    local EXT
+    for EXT in faa ffn gff; do
+        assert_file_exists "${COMPLETE}/${HB8}.${EXT}"
+    done
+    # no gene runs off a contig edge: only partial=00 in the three files
+    run grep -hE 'partial=(01|10|11)' "${COMPLETE}/${HB8}.faa" "${COMPLETE}/${HB27}.faa" "${COMPLETE}/${HB8}.ffn"
     assert_failure
+    run awk -F'\t' '!/^#/ && $9 !~ /partial=00/' "${COMPLETE}/${HB8}.gff"
+    assert_output_equals ""
+    # the same records as the prediction, filtered: same IDs, coordinates and sequences
     local ALL COMPLETE_ONLY
-    ALL="$(awk '/^>/ { n++ } END { print n + 0 }' "${FIRST_PASS}")"
+    ALL="$(awk '/^>/ { n++ } END { print n + 0 }' "${GENES}/${HB8}.faa")"
     COMPLETE_ONLY="$(awk '/^>/ { n++ } END { print n + 0 }' "${COMPLETE}/${HB8}.faa")"
     [[ "${COMPLETE_ONLY}" -gt 0 && "${COMPLETE_ONLY}" -le "${ALL}" ]]
+    awk '/^>/ { keep = ($0 ~ /partial=00/) } keep' "${GENES}/${HB8}.faa" > "${BATS_TEST_TMPDIR}/filtered.faa"
+    run cmp "${BATS_TEST_TMPDIR}/filtered.faa" "${COMPLETE}/${HB8}.faa"
+    assert_success
     assert_value "$(metadata "${BASE}")" "${HB8}" PREDICTED_COMPLETE_GENES "${COMPLETE_ONLY}"
     # a genome that did not pass the structural evaluation has none
     assert_value "$(metadata "${BASE}")" "${FRAGMENTED}" PREDICTED_COMPLETE_GENES NULL
-    # changing to CiDDER predicts nothing again and rewrites no file
+    run grep -c 'Complete genes (partial=00, filtered from the prediction)' "${BATS_FILE_TMPDIR}/base.log"
+    assert_output_equals "1"
+    # the same run again filters nothing and rewrites no file; changing to CiDDER does not either
     run_wf results
     local BEFORE
-    BEFORE="$(stat -c %y "results/OUTPUT/GENOME-GENES/${HB8}.faa" "results/OUTPUT/GENOME-GENES/COMPLETE-GENES/${HB8}.faa")"
+    BEFORE="$(stat -c %y "results/OUTPUT/GENOME-GENES/${HB8}.faa" "results/OUTPUT/GENOME-GENES/ONLY-COMPLETE-GENES/${HB8}.faa")"
     run run_wf results --derep-method cidder
     assert_success
-    assert_output_contains "Complete genes (closed ends, as CiDDER predicts): 0 genome(s) to predict"
-    [[ "$(stat -c %y "results/OUTPUT/GENOME-GENES/${HB8}.faa" "results/OUTPUT/GENOME-GENES/COMPLETE-GENES/${HB8}.faa")" == "${BEFORE}" ]]
+    assert_output_contains "Complete genes (partial=00, filtered from the prediction): 0 genome(s) written"
+    [[ "$(stat -c %y "results/OUTPUT/GENOME-GENES/${HB8}.faa" "results/OUTPUT/GENOME-GENES/ONLY-COMPLETE-GENES/${HB8}.faa")" == "${BEFORE}" ]]
+}
+
+@test "by default the complete genes are only counted: no ONLY-COMPLETE-GENES folder, PREDICTED_COMPLETE_GENES filled" {
+    run run_wf_default results
+    assert_success
+    assert_output_contains "ONLY-COMPLETE-GENES/ not written"
+    assert_file_not_exists results/OUTPUT/GENOME-GENES/ONLY-COMPLETE-GENES
+    local N
+    N="$(awk '/^>/ && /partial=00/ { n++ } END { print n + 0 }' "results/OUTPUT/GENOME-GENES/${HB8}.faa")"
+    [[ "${N}" -gt 0 ]]
+    assert_value "$(metadata results)" "${HB8}" PREDICTED_COMPLETE_GENES "${N}"
+    assert_value "$(metadata results)" "${FRAGMENTED}" PREDICTED_COMPLETE_GENES NULL
+    assert_value results/OUTPUT/FINAL-RESULTS/parameters.tsv --predict-complete-genes VALUE no
+}
+
+@test "a default run followed by --derep-method cidder in the same folder filters the complete genes; the prediction is not rewritten" {
+    run run_wf_default results
+    assert_success
+    local BEFORE
+    BEFORE="$(stat -c %y "results/OUTPUT/GENOME-GENES/${HB8}.faa")"
+    run run_wf_default results --derep-method cidder
+    assert_success
+    assert_output_contains "Complete genes (partial=00, filtered from the prediction):"
+    refute_output_contains "0 genome(s) written"
+    assert_file_exists "results/OUTPUT/GENOME-GENES/ONLY-COMPLETE-GENES/${HB8}.faa"
+    [[ "$(stat -c %y "results/OUTPUT/GENOME-GENES/${HB8}.faa")" == "${BEFORE}" ]]
+    assert_value results/OUTPUT/FINAL-RESULTS/parameters.tsv --predict-complete-genes VALUE yes
 }
 
 @test "the summary lists the genomes left out by a failure: NOT_DEREPLICATED and NOT_CLASSIFIED" {
@@ -575,12 +613,13 @@ assert_value() {
 }
 
 @test "--derep-method cidder (CiDDER 1.3.8): reads the proteins predicted by Pyrodigal, nothing is predicted again" {
-    run run_wf results --derep-method cidder
+    # (without --predict-complete-genes: CiDDER turns the folder of the complete genes on by itself)
+    run run_wf_default results --derep-method cidder
     assert_success
     refute_output_contains "cannot read proteomes"
     refute_output_contains "could not use the predicted proteins"
-    # the proteins of the complete genes (closed ends, as CiDDER predicts them itself), and the nearest representatives
-    run count_calls '^cidder --proteomes .*GENOME-GENES/COMPLETE-GENES/GCA_000008125.1.faa .*--determine-clusters'
+    # the proteins of the complete genes (partial=00 of the prediction), and the nearest representatives
+    run count_calls '^cidder --proteomes .*GENOME-GENES/ONLY-COMPLETE-GENES/GCA_000008125.1.faa .*--determine-clusters'
     assert_output_equals "1"
     run count_calls '^cidder --genomes'
     assert_output_equals "0"

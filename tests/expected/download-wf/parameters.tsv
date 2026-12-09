@@ -14,6 +14,7 @@ PARAMETER
 --min-completeness
 --min-contig-length
 --min-n50
+--predict-complete-genes
 --refdb-dir
 --run-busco
 --use-gtdbtk-tree

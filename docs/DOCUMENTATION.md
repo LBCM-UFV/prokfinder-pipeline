@@ -517,7 +517,7 @@ prokfinder-results/
     ├── genome-selection-query.txt
     ├── GENOME-METADATA/genome-metadata.tsv
     ├── GENOME-FILES/{raw_genomes,clean_genomes}/<ACESSO>.fna.gz  genome-download-status.tsv
-    ├── GENOME-GENES/  <ACESSO>.faa/.ffn/.gff  COMPLETE-GENES/<ACESSO>.faa  gene-prediction.tsv
+    ├── GENOME-GENES/  <ACESSO>.faa/.ffn/.gff  ONLY-COMPLETE-GENES/<ACESSO>.faa/.ffn/.gff (só com --predict-complete-genes ou cidder)  gene-prediction.tsv
     ├── GENOME-QUALITY/  contig-filtering.tsv  genome-structure.tsv  genome-quality.tsv  caches
     ├── GENOME-TAXONOMY/  genome-taxonomy.tsv  taxonomy-classification.tsv  genome-domain-ncbi.tsv
     │                     NON-CLASSIFIED-GENOMES-BY-GTDB.txt  GTDBTK-RESULTS/
@@ -991,6 +991,8 @@ Próximos passos:
 Observação: com o padrão invertido, a M6 (tabela por ortólogo) só existe com a flag.
 
 #### A3. Predição dos genes completos só quando for usada
+
+**Feita em 09/12/2026**, com duas decisões do mantenedor: a flag é `--predict-complete-genes` e a pasta é `GENOME-GENES/ONLY-COMPLETE-GENES/`, escrita por **filtragem** dos genes `partial=00` da predição normal (sem segunda execução do Pyrodigal; na comparação em 3 genomas de *Thermus* o conjunto foi igual ao do `-c` em 2 deles e diferiu num início de gene no terceiro). `PREDICTED_COMPLETE_GENES` passa a ser sempre preenchida. O texto abaixo é o plano original.
 
 *Tipo: pedido, desempenho.* **Prioridade mantida (alta).**
 

@@ -332,6 +332,15 @@ assert_cli_error() {
     refute_output_contains "were not normalized"
 }
 
+@test "-h of download-wf: --predict-complete-genes in the Gene prediction box says Pyrodigal already predicts every gene" {
+    run bash "${PF_MAIN}" download-wf -h
+    assert_success
+    assert_output_contains "Gene prediction (Pyrodigal)"
+    assert_output_contains "--predict-complete-genes"
+    assert_output_contains "predicts every gene, complete or"
+    assert_output_contains "GENOME-GENES/ONLY-COMPLETE-GENES/"
+}
+
 @test "-h of download-wf: BUSCO is off by default and --run-busco turns it on; --skip-busco does not exist anymore" {
     run bash "${PF_MAIN}" download-wf -h
     assert_success

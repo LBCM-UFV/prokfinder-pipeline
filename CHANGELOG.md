@@ -8,6 +8,17 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
 
 ## [Unreleased]
 
+### Changed
+- **The complete genes are written only when they are used.** Pyrodigal always predicts every gene, complete or fragmented
+  (`GENOME-GENES/`); `download-wf --predict-complete-genes` (always on with `--derep-method cidder`, which reads them) also
+  writes the complete genes (`partial=00`) to `GENOME-GENES/ONLY-COMPLETE-GENES/<ACCESSION>.faa/.ffn/.gff`. The folder is now a
+  **filter of the prediction** (the same IDs, coordinates and sequences), not a second Pyrodigal run with closed ends (`-c`),
+  so the extra cost is almost zero and it differs from the old folder by about one gene start site per genome. The 0.5.x/0.6.0
+  folder `COMPLETE-GENES/` is no longer written nor read (it can be deleted); CiDDER runs again once on old results folders
+  (its input changed). `PREDICTED_COMPLETE_GENES` is now always filled (it counts the `partial=00` genes of the prediction),
+  `parameters.tsv` records `--predict-complete-genes`, and the "quality seal" of the 0.5.0 second prediction is no longer
+  made by default. `predict-genes-pyrodigal.py --complete-only` was removed.
+
 ## [0.6.0] - 2026-12-08
 
 ### Added

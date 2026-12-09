@@ -10,7 +10,7 @@
 #          fraction of 90% are redundant; --mode greedy (default) or dynamic
 #   cidder protein clustering (CD-HIT) of the proteins predicted by Pyrodigal (-a): representatives are added until
 #          they sample the pangenome of the taxon (CiDDER defaults). CiDDER receives the proteins of the complete
-#          genes (<genes_dir>/COMPLETE-GENES/, predicted with closed ends as CiDDER does itself) when they exist.
+#          genes (<genes_dir>/ONLY-COMPLETE-GENES/, the genes with partial=00 of the prediction) when they exist.
 #          CiDDER < 1.3.7 cannot read proteomes (it fails without genome files): then a warning is logged and the
 #          genomes are given instead, so CiDDER predicts their genes again itself (CIDDER_INPUT = genomes in the summary)
 # skDER selects representatives by genetic identity (genome-wide properties, relationships between lineages); CiDDER by
@@ -59,7 +59,7 @@ Usage: $(basename "$0") -d <hierarchy_dir> -o <dereplication_dir> [-t <table>] [
   --memory <GB>       Maximum RAM of skDER/CiDDER (default: no limit)
   --method <method>   skder (default; genetic identity, ANI) or cidder (gene repertoire, protein clusters)
   -a <dir>            Folder with the predicted proteins, <ACCESSION>.faa (used by cidder; the proteins of the complete
-                      genes in <dir>/COMPLETE-GENES/ are used when they exist)
+                      genes in <dir>/ONLY-COMPLETE-GENES/ are used when they exist)
   --mode <mode>       skDER dereplication mode: greedy (default) or dynamic
   --ani <pct>         skDER ANI (% identity) cutoff: genomes above it are redundant (default: 99.5)
   --filter-mge        Mask mobile genetic elements (PhiSpy) before comparing the genomes
@@ -137,21 +137,21 @@ leaf_relative_path() {
 
 # Proteins given to CiDDER for one genome: those of the complete genes when they exist, else the first-pass proteins
 cidder_proteome_of() {
-    if [[ -s "${GENES_DIR}/COMPLETE-GENES/${1}.faa" ]]; then
-        echo "${GENES_DIR}/COMPLETE-GENES/${1}.faa"
+    if [[ -s "${GENES_DIR}/ONLY-COMPLETE-GENES/${1}.faa" ]]; then
+        echo "${GENES_DIR}/ONLY-COMPLETE-GENES/${1}.faa"
     else
         echo "${GENES_DIR}/${1}.faa"
     fi
 }
 
-# complete-genes when every genome of the leaf has the proteins of the complete genes, else all-genes
+# only-complete-genes when every genome of the leaf has the proteins of the complete genes, else all-genes
 # Usage: leaf_proteins_kind <leaf_dir>
 leaf_proteins_kind() {
     local ACC
     while IFS=$'\t' read -r ACC _; do
-        [[ -s "${GENES_DIR}/COMPLETE-GENES/${ACC}.faa" ]] || { echo "all-genes"; return 0; }
+        [[ -s "${GENES_DIR}/ONLY-COMPLETE-GENES/${ACC}.faa" ]] || { echo "all-genes"; return 0; }
     done < "${1}/${LIST_NAME}"
-    echo "complete-genes"
+    echo "only-complete-genes"
 }
 
 # Runs CiDDER on the predicted proteins of the genomes of a leaf (CIDDER_PROTEOMES = yes: CiDDER >= 1.3.7, which reads

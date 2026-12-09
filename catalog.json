@@ -537,6 +537,17 @@
       "description": "Also run BUSCO on the proteins of the genomes approved by CheckM2 (off by default; it is reported, not used as a filter)"
     },
     {
+      "name": "--predict-complete-genes",
+      "aliases": [
+        "--predict-complete-genes"
+      ],
+      "section": "download-wf",
+      "kind": "option",
+      "takes_value": false,
+      "argument": "",
+      "description": "Pyrodigal always predicts every gene, complete or fragmented (GENOME-GENES/). With this option the complete genes (both ends inside their contig, partial=00) are also written, filtered from that prediction, to GENOME-GENES/ONLY-COMPLETE-GENES/ (off by default; always done with --derep-method cidder, which reads them)"
+    },
+    {
       "name": "--export-all-hq",
       "aliases": [
         "--export-all-hq"
@@ -875,7 +886,8 @@
       "description": "(helper of predict-genes-pyrodigal.sh): gene prediction (Pyrodigal, the Python port of Prodigal)",
       "usage": [
         "predict-genes-pyrodigal.py - Prokfinder module 5 (helper of predict-genes-pyrodigal.sh): gene prediction (Pyrodigal, the Python port of Prodigal)",
-        "Usage: predict-genes-pyrodigal.py --genomes <genomes.tsv> --out-dir <genes_dir> --table <table.tsv> [--threads <n>] [--complete-only]"
+        "Usage: predict-genes-pyrodigal.py --genomes <genomes.tsv> --out-dir <genes_dir> --table <table.tsv> [--threads <n>]",
+        "predict-genes-pyrodigal.sh to ONLY-COMPLETE-GENES/ (a filter: the genes are not predicted again)."
       ],
       "language": "python"
     },

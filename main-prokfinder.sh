@@ -202,6 +202,12 @@ EOF
   --max-n-bases <n>                Maximum number of ambiguous bases, N (default: 100000)
   --min-n50 <bp>                   Minimum N50 (default: 5000)
 EOF
+    pf_help_box "Gene prediction (Pyrodigal)" << EOF
+  --predict-complete-genes         Pyrodigal always predicts every gene, complete or fragmented (GENOME-GENES/). With
+                                   this option the complete genes (both ends inside their contig, partial=00) are also
+                                   written, filtered from that prediction, to GENOME-GENES/ONLY-COMPLETE-GENES/ (off
+                                   by default; always done with --derep-method cidder, which reads them)
+EOF
     pf_help_box "Biological evaluation (CheckM2 and BUSCO)" << EOF
   --min-completeness <pct>         Minimum CheckM2 completeness (default: 75)
   --max-contamination <pct>        Maximum CheckM2 contamination (default: 5)
@@ -305,7 +311,7 @@ SEARCH_FILTERS=" --gtdb-taxon --gtdb-taxon-file -a --accession -A --accession-fi
  -T --temp-opt -P --ph-opt -S --salt-opt --temp-growth --ph-growth --salt-growth -O --cell-shape -M --oxygen
  --gram-stain --motility --spore-formation --energy-source --electron-donor --carbon-source "
 SEARCH_FILTERS="${SEARCH_FILTERS//$'\n'/ }"
-DOWNLOAD_FLAGS=" --decompress --use-gtdbtk-tree --filter-mge --force-curation --run-busco --export-all-hq "
+DOWNLOAD_FLAGS=" --decompress --use-gtdbtk-tree --filter-mge --force-curation --run-busco --predict-complete-genes --export-all-hq "
 DOWNLOAD_VALUES=" -j --download-threads --min-contig-length --max-contigs --max-n-bases --min-n50 --min-completeness
  --max-contamination --derep-method --derep-mode --derep-ani "
 DOWNLOAD_VALUES="${DOWNLOAD_VALUES//$'\n'/ }"
@@ -346,6 +352,7 @@ MIN_CONTIG_LENGTH=1000
 QC_ARGS=()
 USE_GTDBTK_TREE=0
 RUN_BUSCO=0
+PREDICT_COMPLETE_GENES=0
 EXPORT_ALL_HQ=0
 DEREP_METHOD="skder"
 DEREP_MODE="greedy"
@@ -593,6 +600,7 @@ while [[ $# -gt 0 ]]; do
         --max-contigs|--max-n-bases|--min-n50|--min-completeness|--max-contamination) QC_ARGS+=("${ARG}" "${VAL}") ;;
         --use-gtdbtk-tree)            USE_GTDBTK_TREE=1 ;;
         --run-busco)                  RUN_BUSCO=1 ;;
+        --predict-complete-genes)     PREDICT_COMPLETE_GENES=1 ;;
         --export-all-hq)              EXPORT_ALL_HQ=1 ;;
         --derep-method)               DEREP_METHOD="${VAL,,}" ;;
         --derep-mode)                 DEREP_MODE="${VAL,,}"; DEREP_SKDER_FLAGS_GIVEN+=("${ARG}") ;;
@@ -1695,6 +1703,8 @@ write_run_record() {
         printf -- '--min-completeness\t%s\n' "${QC_MIN_COMPLETENESS}"
         printf -- '--max-contamination\t%s\n' "${QC_MAX_CONTAMINATION}"
         printf -- '--run-busco\t%s\n' "$([[ "${RUN_BUSCO}" -eq 1 ]] && echo yes || echo no)"
+        # (always yes with --derep-method cidder, which reads the proteins of the complete genes)
+        printf -- '--predict-complete-genes\t%s\n' "$([[ "${PREDICT_COMPLETE_GENES}" -eq 1 || "${DEREP_METHOD}" == "cidder" ]] && echo yes || echo no)"
         printf -- '--use-gtdbtk-tree\t%s\n' "$([[ "${USE_GTDBTK_TREE}" -eq 1 ]] && echo yes || echo no)"
         printf -- '--derep-method\t%s\n' "${DEREP_METHOD}"
         if [[ "${DEREP_METHOD}" == "skder" ]]; then
@@ -1775,8 +1785,10 @@ accessions_where "${STRUCTURE_LIST}" '$STRUCTURE_STATUS == "PASSED"' STRUCTURE_S
 # Step 5: gene prediction (Pyrodigal), used by CheckM2, BUSCO, GTDB-Tk and CiDDER
 GENES_LIST="${WORK_DIR}/genes_predicted.txt"
 if [[ -s "${STRUCTURE_LIST}" ]]; then
+    COMPLETE_GENES_FLAG=()
+    [[ "${PREDICT_COMPLETE_GENES}" -eq 0 && "${DEREP_METHOD}" != "cidder" ]] || COMPLETE_GENES_FLAG=(--complete-genes)
     run_module predict-genes-pyrodigal.sh -l "${STRUCTURE_LIST}" -i "${CLEAN_DIR}" -o "${GENES_DIR}" \
-        -t "${GENES_DIR}/gene-prediction.tsv" -p "${THREADS}"
+        -t "${GENES_DIR}/gene-prediction.tsv" -p "${THREADS}" ${COMPLETE_GENES_FLAG[@]+"${COMPLETE_GENES_FLAG[@]}"}
     add_metadata_columns "${METADATA}" "${GENES_DIR}/gene-prediction.tsv"
     accessions_where "${GENES_LIST}" '$GENE_PREDICTION_STATUS == "PREDICTED"' GENE_PREDICTION_STATUS
 else
