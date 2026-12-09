@@ -493,6 +493,73 @@ pf_memory_gb() {
     fi
 }
 
+# Cluster profile (cluster-profile.tsv; format in its header): queues, limits, defaults and modules of a cluster.
+# Prints the value of a KEY line (the second column; empty when the key is missing or has no value)
+# Usage: pf_profile_value <profile> <KEY>
+pf_profile_value() {
+    awk -F'\t' -v key="$2" '{ sub(/\r$/, "") } $1 == key { print $2; exit }' "$1"
+}
+
+# Prints a field of a QUEUE line: min_mb, max_mb, max_cpus, max_walltime_hours or default_walltime
+# (nothing when the queue is not in the profile)
+# Usage: pf_profile_queue <profile> <queue> <field>
+pf_profile_queue() {
+    awk -F'\t' -v queue="$2" -v field="$3" '
+        BEGIN { n = split("min_mb max_mb max_cpus max_walltime_hours default_walltime", names, " ")
+                for (i = 1; i <= n; i++) if (names[i] == field) col = i + 2 }
+        { sub(/\r$/, "") }
+        $1 == "QUEUE" && $2 == queue && col { print $col; exit }' "$1"
+}
+
+# Prints the names of the queues of the profile, separated by commas
+# Usage: pf_profile_queues <profile>
+pf_profile_queues() {
+    awk -F'\t' '{ sub(/\r$/, "") } $1 == "QUEUE" { print $2 }' "$1" | paste -sd, -
+}
+
+# Checks that a profile has every key that run-on-cluster reads, at least one queue (with the numbers it needs) and a default
+# queue that exists. Prints each problem on stderr; returns 1 if there is any.
+# Usage: pf_profile_check <profile>
+pf_profile_check() {
+    local FILE="$1" KEY ERRORS=0 QUEUE FIELD
+    if [[ ! -f "${FILE}" ]]; then
+        echo "cluster profile not found: ${FILE}" >&2
+        return 1
+    fi
+    for KEY in NAME MODULE_INIT MODULES SEARCH_MODULES JOB_NAME DEFAULT_QUEUE DEFAULT_CPUS DEFAULT_MEMORY_GB \
+               TEST_JOB_NAME TEST_QUEUE TEST_CPUS TEST_MEMORY TEST_WALLTIME; do
+        if [[ -z "$(pf_profile_value "${FILE}" "${KEY}")" ]]; then
+            echo "cluster profile ${FILE}: the line ${KEY} is missing or has no value" >&2
+            ERRORS=$((ERRORS + 1))
+        fi
+    done
+    if ! grep -q $'^OPTIONAL_MODULES\t\\|^OPTIONAL_MODULES$' "${FILE}"; then
+        echo "cluster profile ${FILE}: the line OPTIONAL_MODULES is missing (leave the value empty for none)" >&2
+        ERRORS=$((ERRORS + 1))
+    fi
+    for QUEUE in $(pf_profile_queues "${FILE}" | tr ',' ' ') ; do
+        for FIELD in min_mb max_mb max_cpus max_walltime_hours default_walltime; do
+            if [[ -z "$(pf_profile_queue "${FILE}" "${QUEUE}" "${FIELD}")" ]]; then
+                echo "cluster profile ${FILE}: the queue ${QUEUE} has no ${FIELD}" >&2
+                ERRORS=$((ERRORS + 1))
+            fi
+        done
+    done
+    if [[ -z "$(pf_profile_queues "${FILE}")" ]]; then
+        echo "cluster profile ${FILE}: no QUEUE line" >&2
+        ERRORS=$((ERRORS + 1))
+    else
+        for KEY in DEFAULT_QUEUE TEST_QUEUE; do
+            QUEUE="$(pf_profile_value "${FILE}" "${KEY}")"
+            if [[ -n "${QUEUE}" && -z "$(pf_profile_queue "${FILE}" "${QUEUE}" max_mb)" ]]; then
+                echo "cluster profile ${FILE}: ${KEY} ${QUEUE} is not one of the queues ($(pf_profile_queues "${FILE}"))" >&2
+                ERRORS=$((ERRORS + 1))
+            fi
+        done
+    fi
+    [[ "${ERRORS}" -eq 0 ]]
+}
+
 # Prints the total RAM of the computer in GB (rounded down), or nothing when it cannot be found
 pf_system_memory_gb() {
     if [[ -r /proc/meminfo ]]; then

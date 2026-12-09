@@ -42,9 +42,9 @@ help_global_options() {
     pf_help_box "Global options (anywhere in the command line)" << EOF
   -o, --output-dir <dir>   Output directory (default: ./prokfinder-results)
   --refdb-dir <dir>        Reference databases directory (default: \$HOME/prokfinder-refdb)
-  -p, --threads <n>        CPUs used by the programs (default: 4; with run-on-cluster, the CPUs of the job)
+  --cpus <n>               CPUs used by the programs (default: 4; ignored with run-on-cluster: use --job-cpus)
   --memory <ram>           RAM the programs may use: 16gb, 16000mb or the number in GB (default: the RAM of the
-                           computer; with run-on-cluster, the RAM of the job)
+                           computer; ignored with run-on-cluster: use --job-memory)
   --check                  Show which dependencies are installed and exit
   -h, --help               Show the help (of the sub-command, when given after it)
 EOF
@@ -246,23 +246,27 @@ Runs the other sub-commands as a job on a cluster node, with the PBS queue manag
 
 EOF
     pf_help_box "Options" << EOF
-  --queue <queue>         Submission queue (default: roteamento). qtime: tests and short runs (walltime of at
-                          most 72:00:00); roteamento: common runs (at most 24024 MB of RAM per job); high_mem: runs
-                          that need a lot of RAM (25 GB or more; e.g., --use-gtdbtk-tree)
-  --mem <ram>             RAM of the job: 20gb, 20000mb or only the number in GB (default: 20gb, and
-                          ${PF_GTDBTK_ANI_MIN_MEMORY_GB}gb with download-wf; at least 4gb, and ${PF_GTDBTK_ANI_MIN_MEMORY_GB}gb with download-wf)
-  --cpus <n>              CPUs of the job (default: 20; at least 4)
-  --walltime <HH:MM:SS>   Maximum run time of the job (default: 2160:00:00; 72:00:00 with qtime)
-  --test                  Submit only a short job that shows the version of every program
-  --dry-run               Only write the job script (do not submit it)
+  --job-queue <queue>       Submission queue (default: the one of the cluster profile). On the UFV cluster: qtime
+                            (tests and short runs; walltime of at most 72:00:00), roteamento (common runs; at most
+                            24024 MB of RAM per job) or high_mem (25 GB or more; e.g., --use-gtdbtk-tree)
+  --job-memory <ram>        RAM of the job: 20gb, 20000mb or only the number in GB (default: 20gb, and
+                            ${PF_GTDBTK_ANI_MIN_MEMORY_GB}gb with download-wf; at least 4gb, and ${PF_GTDBTK_ANI_MIN_MEMORY_GB}gb with download-wf). The programs
+                            get this RAM in whole GB (--memory is ignored with run-on-cluster)
+  --job-cpus <n>            CPUs of the job (default: 20; at least 4). The programs use all of them (--cpus is
+                            ignored with run-on-cluster)
+  --job-walltime <time>     Maximum run time of the job, HH:MM:SS (default: 2160:00:00; 72:00:00 with qtime)
+  --cluster-profile <file>  Queues, limits, defaults and modules of the cluster (default: cluster-profile.tsv of
+                            this installation, with the values of the UFV cluster)
+  --test                    Submit only a short job that shows the version of every program
+  --dry-run                 Only write the job script (do not submit it)
 EOF
     help_global_options
     cat << EOF
 
 Examples:
   ${PROG} run-on-cluster setup
-  ${PROG} run-on-cluster --queue qtime --walltime 24:00:00 search-genomes -T 45:80 AND -O rod
-  ${PROG} run-on-cluster --queue high_mem --mem 256gb --cpus 32 download-wf --use-gtdbtk-tree
+  ${PROG} run-on-cluster --job-queue qtime --job-walltime 24:00:00 search-genomes -T 45:80 AND -O rod
+  ${PROG} run-on-cluster --job-queue high_mem --job-memory 256gb --job-cpus 32 download-wf --use-gtdbtk-tree
   ${PROG} run-on-cluster --test
 EOF
 }
@@ -291,7 +295,7 @@ SUBCOMMANDS=" setup search-genomes download-wf run-on-cluster "
 
 # Options of each section: flags (no value) and options with a value
 GLOBAL_FLAGS=" -h --help --check "
-GLOBAL_VALUES=" -o --output-dir --refdb-dir -p --threads --memory "
+GLOBAL_VALUES=" -o --output-dir --refdb-dir --cpus --memory "
 SETUP_FLAGS=" --from-source --from-zenodo --update-taxdump-file "
 SETUP_VALUES=" "
 SEARCH_FLAGS=" --force-selection --force-search "
@@ -306,7 +310,7 @@ DOWNLOAD_VALUES=" -j --download-threads --min-contig-length --max-contigs --max-
  --max-contamination --derep-method --derep-mode --derep-ani "
 DOWNLOAD_VALUES="${DOWNLOAD_VALUES//$'\n'/ }"
 CLUSTER_FLAGS=" --test --dry-run "
-CLUSTER_VALUES=" --queue --mem --cpus --walltime "
+CLUSTER_VALUES=" --job-queue --job-memory --job-cpus --job-walltime --cluster-profile "
 
 in_list() { [[ "$2" == *" $1 "* ]]; }
 
@@ -490,10 +494,14 @@ while [[ $# -gt 0 ]]; do
         show_help "${SECTION}"
     fi
 
-    # Option removed when BUSCO became optional (it used to run by default)
-    if [[ "${ARG}" == "--skip-busco" ]]; then
-        cli_error "--skip-busco does not exist anymore: BUSCO now runs only with download-wf --run-busco." "${SECTION}"
-    fi
+    # Options that were renamed or removed (the message says which one to use)
+    case "${ARG}" in
+        --skip-busco) cli_error "--skip-busco does not exist anymore: BUSCO now runs only with download-wf --run-busco." "${SECTION}" ;;
+        -p|--threads) cli_error "${ARG} does not exist anymore: use --cpus (the CPUs used by the programs)." "${SECTION}" ;;
+        --queue)      cli_error "--queue does not exist anymore: use run-on-cluster --job-queue." "${SECTION}" ;;
+        --mem)        cli_error "--mem does not exist anymore: use run-on-cluster --job-memory." "${SECTION}" ;;
+        --walltime)   cli_error "--walltime does not exist anymore: use run-on-cluster --job-walltime." "${SECTION}" ;;
+    esac
 
     OWNER="$(option_section "${ARG}")"
     if [[ -z "${OWNER}" ]]; then
@@ -537,7 +545,7 @@ while [[ $# -gt 0 ]]; do
         # Global
         -o|--output-dir)              PROKFINDER_DIR="${VAL%/}"; OUTPUT_DIR_GIVEN=1 ;;
         --refdb-dir)                  REFDB_DIR="${VAL%/}" ;;
-        -p|--threads)                 THREADS="${VAL}" ;;
+        --cpus)                       THREADS="${VAL}" ;;
         --memory)                     MEMORY="${VAL}" ;;
         --check)                      CHECK_DEPS=1 ;;
         # setup
@@ -944,7 +952,7 @@ if [[ -n "${RUN[search-genomes]:-}" ]]; then
         || cli_error "Invalid -s/--assembly-source '${ASSEMBLY_SOURCE}'. Must be genbank or refseq." search-genomes
 fi
 
-[[ "${THREADS}" =~ ^[1-9][0-9]*$ ]] || cli_error "Invalid number of threads '-p ${THREADS}'. It must be a positive integer."
+[[ "${THREADS}" =~ ^[1-9][0-9]*$ ]] || cli_error "Invalid number of CPUs '--cpus ${THREADS}'. It must be a positive integer."
 # RAM the programs may use (GB): --memory, or the RAM of the computer
 if [[ -n "${MEMORY}" ]]; then
     MEMORY_GB="$(pf_memory_gb "${MEMORY}")" && [[ "${MEMORY_GB}" -ge 1 ]] \
@@ -954,7 +962,7 @@ else
 fi
 # Inside a PBS job, the programs cannot use more CPUs than the job asked for (PBS kills the job)
 if [[ -n "${PBS_JOBID:-}" && "${NCPUS:-}" =~ ^[1-9][0-9]*$ ]] && (( THREADS > NCPUS )); then
-    log "warning" "-p ${THREADS} is larger than the CPUs of the PBS job (${NCPUS}); using ${NCPUS}."
+    log "warning" "--cpus ${THREADS} is larger than the CPUs of the PBS job (${NCPUS}); using ${NCPUS}."
     THREADS="${NCPUS}"
 fi
 if [[ -n "${RUN[download-wf]:-}" ]]; then
@@ -1675,7 +1683,7 @@ write_run_record() {
         printf 'selected_genomes\t%s\n' "${N_SELECTED}"
         printf 'results_dir\t%s\n' "$(absolute_path "${PROKFINDER_DIR}")"
         printf 'pbs_job\t%s\n' "${PBS_JOBID:-}"
-        printf -- '--threads\t%s\n' "${THREADS}"
+        printf -- '--cpus\t%s\n' "${THREADS}"
         printf -- '--memory\t%sgb\n' "${MEMORY_GB}"
         printf -- '--refdb-dir\t%s\n' "$(absolute_path "${REF_DIR}")"
         printf -- '--download-threads\t%s\n' "${DOWNLOAD_THREADS}"

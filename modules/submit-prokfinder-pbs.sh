@@ -7,7 +7,8 @@
 # "main-prokfinder.sh run-on-cluster [resources] <sub-commands>" and can also be run directly.
 #
 # Usage:
-#   submit-prokfinder-pbs.sh [resources] [--dry-run] -- <main-prokfinder.sh arguments>   submit a Prokfinder run
+#   submit-prokfinder-pbs.sh [--job-queue Q] [--job-memory RAM] [--job-cpus N] [--job-walltime T] [--cluster-profile FILE]
+#                            [--dry-run] -- <main-prokfinder.sh arguments>   submit a Prokfinder run
 #   submit-prokfinder-pbs.sh --test [--dry-run]                                         submit a short job that only
 #                                                                                       checks the modules and programs
 #
@@ -21,20 +22,13 @@ PROKFINDER_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # shellcheck source=../lib/common.sh
 source "${SCRIPT_DIR}/../lib/common.sh"
 
-# ---------- Defaults ----------
-PROKFINDER_PBS_QUEUE="roteamento"
-PROKFINDER_PBS_PPN=20
-PROKFINDER_PBS_MEM="20gb"
-PROKFINDER_PBS_WALLTIME=""
-PROKFINDER_PBS_JOB_NAME="prokfinder"
-# (skder also gives cidder and the Python with pyrodigal used by the gene prediction)
-PROKFINDER_PBS_MODULES="seqkit checkm2 busco ncbi_datasets gtdbtk taxonkit skder"
-PROKFINDER_PBS_OPTIONAL_MODULES="r"   # loaded if available (graphs of the final results)
-# Modules needed by setup and search-genomes (used when the job does not run download-wf)
-PROKFINDER_PBS_SEARCH_MODULES="ncbi_datasets taxonkit"
-# Minimum resources of a job (not of --test). download-wf needs more RAM than the search: CheckM2 used 17.3 GB with
-# 166 genomes in its normal mode (PF_CHECKM2_MIN_MEMORY_GB); from MIN_MEM_GB_DOWNLOAD up to that, it runs with
-# --lowmem (a warning); with less, the job could be killed by PBS
+# ---------- Cluster profile and minimum resources ----------
+# Queues, limits, defaults and modules of the cluster are in a profile (cluster-profile.tsv of this installation, or the
+# file of --cluster-profile); only what the programs need is here. The minimum resources of a job (not of --test):
+# download-wf needs more RAM than the search: CheckM2 used 17.3 GB with 166 genomes in its normal mode
+# (PF_CHECKM2_MIN_MEMORY_GB); from MIN_MEM_GB_DOWNLOAD up to that, it runs with --lowmem (a warning); with less, the job
+# could be killed by PBS
+PROFILE="${PROKFINDER_ROOT}/cluster-profile.tsv"
 MIN_CPUS=4
 MIN_MEM_GB=4
 MIN_MEM_GB_DOWNLOAD=8
@@ -42,35 +36,41 @@ MIN_MEM_GB_DOWNLOAD=8
 usage() {
     cat << EOF
 Usage:
-  $(basename "$0") [--queue <q>] [--mem <ram>] [--cpus <n>] [--walltime <HH:MM:SS>] [--dry-run] -- <arguments>
+  $(basename "$0") [--job-queue <q>] [--job-memory <ram>] [--job-cpus <n>] [--job-walltime <HH:MM:SS>]
+      [--cluster-profile <file>] [--dry-run] -- <arguments>
   $(basename "$0") --test [--dry-run]
   (usually called through: prokfinder run-on-cluster [options] <sub-commands>)
 
-Writes a PBS submission script that loads the cluster modules (${PROKFINDER_PBS_MODULES}, and ${PROKFINDER_PBS_OPTIONAL_MODULES}
-if available; without busco unless download-wf has --run-busco; only ${PROKFINDER_PBS_SEARCH_MODULES} when download-wf is not run) and runs Prokfinder, and submits it
-with qsub.
+Writes a PBS submission script that loads the cluster modules (the ones of the cluster profile; without busco unless
+download-wf has --run-busco; only the search modules when download-wf is not run) and runs Prokfinder, and submits it
+with qsub. The job runs Prokfinder with --cpus and --memory equal to the CPUs and the RAM of the job; the global --cpus
+and --memory given after '--' are ignored (with a warning).
 
 Options:
-  --queue <queue>            Submission queue: roteamento (default), qtime or high_mem
-  --mem <ram>                RAM of the job: 20gb, 20000mb or only the number in GB (default: 20gb, and
+  --job-queue <queue>        Submission queue (see below; default: the one of the cluster profile)
+  --job-memory <ram>         RAM of the job: 20gb, 20000mb or only the number in GB (default: of the cluster profile, and
                              ${PF_GTDBTK_ANI_MIN_MEMORY_GB}gb with download-wf; at least ${MIN_MEM_GB}gb, and ${PF_GTDBTK_ANI_MIN_MEMORY_GB}gb with download-wf, whose GTDB-Tk ANI has no
-                             low-memory mode; below ${PF_CHECKM2_MIN_MEMORY_GB}gb CheckM2 runs with --lowmem, slower); Prokfinder
-                             uses it unless --memory is given
-  --cpus <n>                 CPUs of the job (default: 20; at least ${MIN_CPUS}); Prokfinder uses all of them unless -p
-                             is given (-p and --memory cannot be larger than the job)
-  --walltime <HH:MM:SS>      Maximum run time of the job (default: 2160:00:00; 72:00:00 with qtime)
+                             low-memory mode; below ${PF_CHECKM2_MIN_MEMORY_GB}gb CheckM2 runs with --lowmem, slower). The programs
+                             get the RAM in whole GB, rounded down
+  --job-cpus <n>             CPUs of the job (default: of the cluster profile; at least ${MIN_CPUS})
+  --job-walltime <HH:MM:SS>  Maximum run time of the job (default: of the queue)
+  --cluster-profile <file>   Cluster profile: queues, limits, defaults and modules (default: cluster-profile.tsv of this
+                             installation; the format is in its header)
   --test                     Submit a short job that only loads the modules and prints the version/help of every
-                             program (queue qtime, 1 CPU, 2gb, 01:00:00: loading the modules takes long)
+                             program (the TEST values of the cluster profile: loading the modules takes long)
   --dry-run                  Only write the .pbs script (do not submit it)
   -h, --help                 Show this help message
-
-Queues of the UFV cluster (one node per job):
-  roteamento  routes to "work": up to 24024 MB of RAM per job; at most 96 CPUs and 96 GB per user;
-              walltime up to 2160:00:00 (3 months)
-  qtime       short jobs, routes to "workt": up to 24024 MB per job; walltime REQUIRED, at most 72:00:00
-  high_mem    at least 25 GB of RAM per job; at most 64 CPUs and 512 GB per user; 2 running jobs per user;
-              walltime up to 2160:00:00. Needed for the GTDB-Tk tree (--use-gtdbtk-tree needs > 200 GB of RAM)
 EOF
+    if pf_profile_check "${PROFILE}" 2>/dev/null; then
+        local QUEUE
+        printf '\nQueues of the cluster profile %s (%s; one node per job):\n' "${PROFILE}" "$(pf_profile_value "${PROFILE}" NAME)"
+        for QUEUE in $(pf_profile_queues "${PROFILE}" | tr ',' ' '); do
+            printf '  %-11s RAM %s-%s MB, up to %s CPUs, walltime up to %s:00:00 (default %s)\n' "${QUEUE}" \
+                "$(pf_profile_queue "${PROFILE}" "${QUEUE}" min_mb)" "$(pf_profile_queue "${PROFILE}" "${QUEUE}" max_mb)" \
+                "$(pf_profile_queue "${PROFILE}" "${QUEUE}" max_cpus)" "$(pf_profile_queue "${PROFILE}" "${QUEUE}" max_walltime_hours)" \
+                "$(pf_profile_queue "${PROFILE}" "${QUEUE}" default_walltime)"
+        done
+    fi
     exit "${1:-0}"
 }
 
@@ -82,20 +82,28 @@ pbs_error() {
 
 TEST=0
 DRY_RUN=0
-MEM_GIVEN=0
+JOB_QUEUE=""
+JOB_MEMORY=""
+JOB_CPUS=""
+JOB_WALLTIME=""
 MAIN_ARGS=()
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --queue)    PROKFINDER_PBS_QUEUE="$2"; shift 2 ;;
-        --mem)      PROKFINDER_PBS_MEM="$2"; MEM_GIVEN=1; shift 2 ;;
-        --cpus)     PROKFINDER_PBS_PPN="$2"; shift 2 ;;
-        --walltime) PROKFINDER_PBS_WALLTIME="$2"; shift 2 ;;
-        --test)     TEST=1; shift ;;
-        --dry-run)  DRY_RUN=1; shift ;;
-        -h|--help)  usage 0 ;;
-        --)         shift; MAIN_ARGS=("$@"); break ;;
-        *)          pbs_error "Unknown option: '$1'. The Prokfinder arguments must come after '--'." ;;
+        --job-queue)       [[ $# -ge 2 ]] || pbs_error "Option $1 requires a value."; JOB_QUEUE="$2"; shift 2 ;;
+        --job-memory)      [[ $# -ge 2 ]] || pbs_error "Option $1 requires a value."; JOB_MEMORY="$2"; shift 2 ;;
+        --job-cpus)        [[ $# -ge 2 ]] || pbs_error "Option $1 requires a value."; JOB_CPUS="$2"; shift 2 ;;
+        --job-walltime)    [[ $# -ge 2 ]] || pbs_error "Option $1 requires a value."; JOB_WALLTIME="$2"; shift 2 ;;
+        --cluster-profile) [[ $# -ge 2 ]] || pbs_error "Option $1 requires a value."; PROFILE="$2"; shift 2 ;;
+        --queue)           pbs_error "--queue does not exist anymore: use --job-queue." ;;
+        --mem)             pbs_error "--mem does not exist anymore: use --job-memory." ;;
+        --cpus)            pbs_error "--cpus of the job does not exist anymore: use --job-cpus (--cpus is now the global option of the CPUs of the programs)." ;;
+        --walltime)        pbs_error "--walltime does not exist anymore: use --job-walltime." ;;
+        --test)            TEST=1; shift ;;
+        --dry-run)         DRY_RUN=1; shift ;;
+        -h|--help)         usage 0 ;;
+        --)                shift; MAIN_ARGS=("$@"); break ;;
+        *)                 pbs_error "Unknown option: '$1'. The Prokfinder arguments must come after '--'." ;;
     esac
 done
 
@@ -103,29 +111,61 @@ if [[ "${TEST}" -eq 0 && "${#MAIN_ARGS[@]}" -eq 0 ]]; then
     pbs_error "No Prokfinder arguments given (they must come after '--'), and --test was not used."
 fi
 
+pf_profile_check "${PROFILE}" || pbs_error "The cluster profile ${PROFILE} is not valid (see the messages above; the format is in the header of cluster-profile.tsv)."
+PROFILE_NAME="$(pf_profile_value "${PROFILE}" NAME)"
+PROKFINDER_PBS_JOB_NAME="$(pf_profile_value "${PROFILE}" JOB_NAME)"
+PROKFINDER_PBS_MODULES="$(pf_profile_value "${PROFILE}" MODULES)"
+PROKFINDER_PBS_OPTIONAL_MODULES="$(pf_profile_value "${PROFILE}" OPTIONAL_MODULES)"   # loaded if available (graphs of the final results)
+PROKFINDER_PBS_SEARCH_MODULES="$(pf_profile_value "${PROFILE}" SEARCH_MODULES)"      # setup and search-genomes (no download-wf)
+MODULE_INIT="$(pf_profile_value "${PROFILE}" MODULE_INIT)"
+
+# Options of the Prokfinder run that the job needs to know; --cpus and --memory (global options) are removed from the
+# arguments: the job always gets the values of the job
+PROKFINDER_DIR="prokfinder-results"
+GIVEN_CPUS=""
+GIVEN_MEMORY=""
+USES_GTDBTK_TREE=0
+USES_DOWNLOAD=0
+USES_BUSCO=0
+JOB_MAIN_ARGS=()
+for (( i = 0; i < ${#MAIN_ARGS[@]}; i++ )); do
+    ARG="${MAIN_ARGS[$i]}"
+    NEXT="${MAIN_ARGS[$((i + 1))]:-}"
+    case "${ARG}" in
+        -o|--output-dir)     PROKFINDER_DIR="${NEXT}" ;;
+        --output-dir=*)      PROKFINDER_DIR="${ARG#*=}" ;;
+        -p|--threads)        pbs_error "${ARG} does not exist anymore: the CPUs of the job are --job-cpus (the global --cpus is ignored with run-on-cluster)." ;;
+        --cpus)              GIVEN_CPUS="${NEXT}"; i=$((i + 1)); continue ;;
+        --cpus=*)            GIVEN_CPUS="${ARG#*=}"; continue ;;
+        --memory)            GIVEN_MEMORY="${NEXT}"; i=$((i + 1)); continue ;;
+        --memory=*)          GIVEN_MEMORY="${ARG#*=}"; continue ;;
+        --use-gtdbtk-tree)   USES_GTDBTK_TREE=1 ;;
+        download-wf)         USES_DOWNLOAD=1 ;;
+        --run-busco)         USES_BUSCO=1 ;;
+    esac
+    JOB_MAIN_ARGS+=("${ARG}")
+done
+MAIN_ARGS=(${JOB_MAIN_ARGS[@]+"${JOB_MAIN_ARGS[@]}"})
+unset JOB_MAIN_ARGS
+
+# Resources of the job: the options, or the profile (a short test job has its own values)
 if [[ "${TEST}" -eq 1 ]]; then
-    PROKFINDER_PBS_QUEUE="qtime"
-    PROKFINDER_PBS_PPN=1
-    PROKFINDER_PBS_MEM=2gb
-    PROKFINDER_PBS_WALLTIME="01:00:00"
-    PROKFINDER_PBS_JOB_NAME="prokfinder_test"
+    JOB_QUEUE="$(pf_profile_value "${PROFILE}" TEST_QUEUE)"
+    JOB_CPUS="$(pf_profile_value "${PROFILE}" TEST_CPUS)"
+    JOB_MEMORY="$(pf_profile_value "${PROFILE}" TEST_MEMORY)"
+    JOB_WALLTIME="$(pf_profile_value "${PROFILE}" TEST_WALLTIME)"
+    PROKFINDER_PBS_JOB_NAME="$(pf_profile_value "${PROFILE}" TEST_JOB_NAME)"
 fi
-
-# download-wf needs more RAM than the default (the GTDB-Tk ANI, PF_GTDBTK_ANI_MIN_MEMORY_GB): without --mem, the job asks
-# for that minimum instead of stopping
-if [[ "${TEST}" -eq 0 && "${MEM_GIVEN}" -eq 0 ]]; then
-    for ARG in ${MAIN_ARGS[@]+"${MAIN_ARGS[@]}"}; do
-        [[ "${ARG}" != "download-wf" ]] || PROKFINDER_PBS_MEM="${PF_GTDBTK_ANI_MIN_MEMORY_GB}gb"
-    done
-    unset ARG
-fi
-
-if [[ -z "${PROKFINDER_PBS_WALLTIME}" ]]; then
-    if [[ "${PROKFINDER_PBS_QUEUE}" == "qtime" ]]; then
-        PROKFINDER_PBS_WALLTIME="72:00:00"
-    else
-        PROKFINDER_PBS_WALLTIME="2160:00:00"
-    fi
+PROKFINDER_PBS_QUEUE="${JOB_QUEUE:-$(pf_profile_value "${PROFILE}" DEFAULT_QUEUE)}"
+PROKFINDER_PBS_PPN="${JOB_CPUS:-$(pf_profile_value "${PROFILE}" DEFAULT_CPUS)}"
+if [[ -n "${JOB_MEMORY}" ]]; then
+    PROKFINDER_PBS_MEM="${JOB_MEMORY}"
+elif [[ "${USES_DOWNLOAD}" -eq 1 ]]; then
+    # download-wf needs more RAM than the default (the GTDB-Tk ANI, PF_GTDBTK_ANI_MIN_MEMORY_GB): without --job-memory,
+    # the job asks for that minimum instead of stopping
+    PROKFINDER_PBS_MEM="${PF_GTDBTK_ANI_MIN_MEMORY_GB}gb"
+else
+    PROKFINDER_PBS_MEM="$(pf_profile_value "${PROFILE}" DEFAULT_MEMORY_GB)gb"
 fi
 
 ############ CHECKING THE RESOURCES ############
@@ -152,70 +192,54 @@ walltime_hours() {
     fi
 }
 
-[[ "${PROKFINDER_PBS_PPN}" =~ ^[1-9][0-9]*$ ]] || pbs_error "--cpus must be a positive integer (got '${PROKFINDER_PBS_PPN}')."
-MEM_MB="$(mem_to_mb "${PROKFINDER_PBS_MEM}")" || pbs_error "--mem must be like 20gb, 20000mb or 20 (GB) (got '${PROKFINDER_PBS_MEM}')."
+# Prints, separated by commas, the queues of the profile that accept this amount of RAM (MB)
+queues_for_mem() {
+    local QUEUE LIST=""
+    for QUEUE in $(pf_profile_queues "${PROFILE}" | tr ',' ' '); do
+        if (( $1 >= $(pf_profile_queue "${PROFILE}" "${QUEUE}" min_mb) && $1 <= $(pf_profile_queue "${PROFILE}" "${QUEUE}" max_mb) )); then
+            LIST="${LIST:+${LIST},}${QUEUE}"
+        fi
+    done
+    echo "${LIST}"
+}
+
+[[ "${PROKFINDER_PBS_PPN}" =~ ^[1-9][0-9]*$ ]] || pbs_error "--job-cpus must be a positive integer (got '${PROKFINDER_PBS_PPN}')."
+MEM_MB="$(mem_to_mb "${PROKFINDER_PBS_MEM}")" || pbs_error "--job-memory must be like 20gb, 20000mb or 20 (GB) (got '${PROKFINDER_PBS_MEM}')."
 # PBS needs the unit: a number alone is in GB
 [[ "${PROKFINDER_PBS_MEM}" =~ ^[0-9]+$ ]] && PROKFINDER_PBS_MEM="${PROKFINDER_PBS_MEM}gb"
-HOURS="$(walltime_hours "${PROKFINDER_PBS_WALLTIME}")" || pbs_error "--walltime must be HH:MM:SS (got '${PROKFINDER_PBS_WALLTIME}')."
+PROKFINDER_PBS_WALLTIME="${JOB_WALLTIME:-$(pf_profile_queue "${PROFILE}" "${PROKFINDER_PBS_QUEUE}" default_walltime)}"
+[[ -n "${PROKFINDER_PBS_WALLTIME}" ]] || pbs_error "Unknown queue '${PROKFINDER_PBS_QUEUE}' in the cluster profile ${PROFILE_NAME}. It must be one of: $(pf_profile_queues "${PROFILE}")."
+HOURS="$(walltime_hours "${PROKFINDER_PBS_WALLTIME}")" || pbs_error "--job-walltime must be HH:MM:SS (got '${PROKFINDER_PBS_WALLTIME}')."
 
-case "${PROKFINDER_PBS_QUEUE}" in
-    roteamento|qtime)
-        (( MEM_MB <= 24024 )) || pbs_error "Queue ${PROKFINDER_PBS_QUEUE} accepts at most 24024 MB of RAM per job (asked: ${PROKFINDER_PBS_MEM}). Use --queue high_mem for jobs with 25 GB or more."
-        (( PROKFINDER_PBS_PPN <= 96 )) || pbs_error "Queue ${PROKFINDER_PBS_QUEUE} accepts at most 96 CPUs per user (asked: ${PROKFINDER_PBS_PPN})."
-        if [[ "${PROKFINDER_PBS_QUEUE}" == "qtime" ]]; then
-            (( HOURS <= 72 )) || pbs_error "Queue qtime accepts a walltime of at most 72:00:00 (asked: ${PROKFINDER_PBS_WALLTIME})."
-        else
-            (( HOURS <= 2160 )) || pbs_error "Queue roteamento accepts a walltime of at most 2160:00:00 (asked: ${PROKFINDER_PBS_WALLTIME})."
-        fi
-        ;;
-    high_mem)
-        (( MEM_MB >= 25600 )) || pbs_error "Queue high_mem is for jobs with at least 25 GB of RAM (asked: ${PROKFINDER_PBS_MEM})."
-        (( MEM_MB <= 524288 )) || pbs_error "Queue high_mem accepts at most 512 GB of RAM per user (asked: ${PROKFINDER_PBS_MEM})."
-        (( PROKFINDER_PBS_PPN <= 64 )) || pbs_error "Queue high_mem accepts at most 64 CPUs per user (asked: ${PROKFINDER_PBS_PPN})."
-        (( HOURS <= 2160 )) || pbs_error "Queue high_mem accepts a walltime of at most 2160:00:00 (asked: ${PROKFINDER_PBS_WALLTIME})."
-        ;;
-    *)
-        pbs_error "Unknown queue '${PROKFINDER_PBS_QUEUE}'. Must be roteamento, qtime or high_mem."
-        ;;
-esac
+# Limits of the queue (cluster profile)
+Q_MIN_MB="$(pf_profile_queue "${PROFILE}" "${PROKFINDER_PBS_QUEUE}" min_mb)"
+Q_MAX_MB="$(pf_profile_queue "${PROFILE}" "${PROKFINDER_PBS_QUEUE}" max_mb)"
+Q_MAX_CPUS="$(pf_profile_queue "${PROFILE}" "${PROKFINDER_PBS_QUEUE}" max_cpus)"
+Q_MAX_HOURS="$(pf_profile_queue "${PROFILE}" "${PROKFINDER_PBS_QUEUE}" max_walltime_hours)"
+[[ -n "${Q_MAX_MB}" ]] || pbs_error "Unknown queue '${PROKFINDER_PBS_QUEUE}' in the cluster profile ${PROFILE_NAME}. It must be one of: $(pf_profile_queues "${PROFILE}")."
+if (( MEM_MB > Q_MAX_MB )); then
+    OTHER_QUEUES="$(queues_for_mem "${MEM_MB}")"
+    pbs_error "Queue ${PROKFINDER_PBS_QUEUE} accepts at most ${Q_MAX_MB} MB of RAM per job (asked: ${PROKFINDER_PBS_MEM}).${OTHER_QUEUES:+ Queues that accept it: ${OTHER_QUEUES} (--job-queue).}"
+fi
+if (( MEM_MB < Q_MIN_MB )); then
+    pbs_error "Queue ${PROKFINDER_PBS_QUEUE} is for jobs with at least ${Q_MIN_MB} MB of RAM (asked: ${PROKFINDER_PBS_MEM})."
+fi
+(( PROKFINDER_PBS_PPN <= Q_MAX_CPUS )) || pbs_error "Queue ${PROKFINDER_PBS_QUEUE} accepts at most ${Q_MAX_CPUS} CPUs (asked: ${PROKFINDER_PBS_PPN})."
+(( HOURS <= Q_MAX_HOURS )) || pbs_error "Queue ${PROKFINDER_PBS_QUEUE} accepts a walltime of at most ${Q_MAX_HOURS}:00:00 (asked: ${PROKFINDER_PBS_WALLTIME})."
 
 if [[ "${DRY_RUN}" -eq 0 ]] && ! command -v qsub >/dev/null 2>&1; then
     pbs_error "Execution on the cluster is not possible: the PBS command 'qsub' was not found. Run Prokfinder without run-on-cluster, or on a machine with PBS (use --dry-run to only write the .pbs script)."
 fi
 
-############ OPTIONS OF THE PROKFINDER RUN ############
-
-PROKFINDER_DIR="prokfinder-results"
-USER_THREADS=""
-USER_MEMORY=""
-USES_GTDBTK_TREE=0
-USES_DOWNLOAD=0
-USES_BUSCO=0
-for (( i = 0; i < ${#MAIN_ARGS[@]}; i++ )); do
-    ARG="${MAIN_ARGS[$i]}"
-    NEXT="${MAIN_ARGS[$((i + 1))]:-}"
-    case "${ARG}" in
-        -o|--output-dir)     PROKFINDER_DIR="${NEXT}" ;;
-        --output-dir=*)      PROKFINDER_DIR="${ARG#*=}" ;;
-        -p|--threads)        USER_THREADS="${NEXT}" ;;
-        --threads=*)         USER_THREADS="${ARG#*=}" ;;
-        --memory)            USER_MEMORY="${NEXT}" ;;
-        --memory=*)          USER_MEMORY="${ARG#*=}" ;;
-        --use-gtdbtk-tree)   USES_GTDBTK_TREE=1 ;;
-        download-wf)         USES_DOWNLOAD=1 ;;
-        --run-busco)         USES_BUSCO=1 ;;
-    esac
-done
-
 # Minimum resources: a job with less RAM or CPUs than the programs need is killed by PBS in the middle of the run
 if [[ "${TEST}" -eq 0 ]]; then
     MIN_MEM="${MIN_MEM_GB}"
     [[ "${USES_DOWNLOAD}" -eq 0 ]] || MIN_MEM="${MIN_MEM_GB_DOWNLOAD}"
-    (( PROKFINDER_PBS_PPN >= MIN_CPUS )) || pbs_error "--cpus must be at least ${MIN_CPUS} (asked: ${PROKFINDER_PBS_PPN})."
-    (( MEM_MB >= MIN_MEM * 1024 )) || pbs_error "--mem must be at least ${MIN_MEM}gb$([[ "${USES_DOWNLOAD}" -eq 1 ]] && echo " for download-wf (CheckM2, even in its low-memory mode)") (asked: ${PROKFINDER_PBS_MEM})."
+    (( PROKFINDER_PBS_PPN >= MIN_CPUS )) || pbs_error "--job-cpus must be at least ${MIN_CPUS} (asked: ${PROKFINDER_PBS_PPN})."
+    (( MEM_MB >= MIN_MEM * 1024 )) || pbs_error "--job-memory must be at least ${MIN_MEM}gb$([[ "${USES_DOWNLOAD}" -eq 1 ]] && echo " for download-wf (CheckM2, even in its low-memory mode)") (asked: ${PROKFINDER_PBS_MEM})."
     # gtdbtk ani_rep has no low-memory mode: a job with less RAM is killed by PBS in the middle of the taxonomy step
     if [[ "${USES_DOWNLOAD}" -eq 1 ]] && (( MEM_MB < PF_GTDBTK_ANI_MIN_MEMORY_GB * 1024 )); then
-        pbs_error "--mem must be at least ${PF_GTDBTK_ANI_MIN_MEMORY_GB}gb for download-wf (the GTDB-Tk ANI classification used 22 GB and was killed by PBS with 18 GB; asked: ${PROKFINDER_PBS_MEM}). Use, for example: run-on-cluster --mem 23gb"
+        pbs_error "--job-memory must be at least ${PF_GTDBTK_ANI_MIN_MEMORY_GB}gb for download-wf (the GTDB-Tk ANI classification used 22 GB and was killed by PBS with 18 GB; asked: ${PROKFINDER_PBS_MEM}). Use, for example: run-on-cluster --job-memory 23gb"
     fi
     if [[ "${USES_DOWNLOAD}" -eq 1 ]] && (( MEM_MB < PF_CHECKM2_MIN_MEMORY_GB * 1024 )); then
         log "warning" "CheckM2 needs about ${PF_CHECKM2_MIN_MEMORY_GB}gb of RAM and the job asks for ${PROKFINDER_PBS_MEM}: it will run with --lowmem, which may take longer."
@@ -227,25 +251,26 @@ if [[ "${TEST}" -eq 0 && "${USES_DOWNLOAD}" -eq 0 ]]; then
     PROKFINDER_PBS_MODULES="${PROKFINDER_PBS_SEARCH_MODULES}"
     PROKFINDER_PBS_OPTIONAL_MODULES=""
 elif [[ "${TEST}" -eq 0 && "${USES_BUSCO}" -eq 0 ]]; then
-    PROKFINDER_PBS_MODULES="${PROKFINDER_PBS_MODULES/ busco/}"
+    PROKFINDER_PBS_MODULES=" ${PROKFINDER_PBS_MODULES} "
+    PROKFINDER_PBS_MODULES="${PROKFINDER_PBS_MODULES/ busco / }"
+    PROKFINDER_PBS_MODULES="${PROKFINDER_PBS_MODULES# }"
+    PROKFINDER_PBS_MODULES="${PROKFINDER_PBS_MODULES% }"
 fi
 
-# Prokfinder uses the CPUs and the RAM of the job, unless the user chose less (-p and --memory are global options:
-# they can be given anywhere in the command line). PBS kills a job that uses more than it asked for, so they cannot
-# be larger than the job.
+# Prokfinder uses exactly the CPUs and the RAM of the job (PBS kills a job that uses more than it asked for). The global
+# --cpus and --memory are not used with run-on-cluster: there is one source of values, the options of the job.
 if [[ "${TEST}" -eq 0 ]]; then
-    if [[ -z "${USER_THREADS}" ]]; then
-        MAIN_ARGS+=(-p "${PROKFINDER_PBS_PPN}")
-    elif [[ "${USER_THREADS}" =~ ^[0-9]+$ ]] && (( USER_THREADS > PROKFINDER_PBS_PPN )); then
-        pbs_error "-p ${USER_THREADS} is larger than the CPUs of the job (--cpus ${PROKFINDER_PBS_PPN}): PBS would kill the job. Use --cpus ${USER_THREADS} or a smaller -p."
+    JOB_GB=$(( MEM_MB / 1024 ))
+    if [[ -n "${GIVEN_CPUS}" || -n "${GIVEN_MEMORY}" ]]; then
+        log "warning" "--cpus${GIVEN_CPUS:+ ${GIVEN_CPUS}}${GIVEN_CPUS:+${GIVEN_MEMORY:+ and }}${GIVEN_MEMORY:+--memory ${GIVEN_MEMORY}} ignored with run-on-cluster: the job has ${PROKFINDER_PBS_PPN} CPUs and ${PROKFINDER_PBS_MEM} of RAM (change them with --job-cpus and --job-memory)."
     fi
-    if [[ -z "${USER_MEMORY}" ]]; then
-        MAIN_ARGS+=(--memory "$(( MEM_MB / 1024 ))gb")
-    elif USER_MEMORY_GB="$(pf_memory_gb "${USER_MEMORY}")" && (( USER_MEMORY_GB * 1024 > MEM_MB )); then
-        pbs_error "--memory ${USER_MEMORY} is larger than the RAM of the job (--mem ${PROKFINDER_PBS_MEM}): PBS would kill the job. Use a larger --mem or a smaller --memory."
+    MAIN_ARGS+=(--cpus "${PROKFINDER_PBS_PPN}" --memory "${JOB_GB}gb")
+    if (( MEM_MB % 1024 != 0 )); then
+        log "message" "The programs get ${JOB_GB} GB of the ${PROKFINDER_PBS_MEM} of the job (whole GB, rounded down)."
     fi
-    if [[ "${USES_GTDBTK_TREE}" -eq 1 && ( "${PROKFINDER_PBS_QUEUE}" != "high_mem" || MEM_MB -lt 204800 ) ]]; then
-        log "warning" "--use-gtdbtk-tree needs more than 200 GB of RAM, but the job asks for ${PROKFINDER_PBS_MEM} in queue ${PROKFINDER_PBS_QUEUE}. Consider: run-on-cluster --queue high_mem --mem 256gb"
+    if [[ "${USES_GTDBTK_TREE}" -eq 1 ]] && (( MEM_MB < 204800 )); then
+        OTHER_QUEUES="$(queues_for_mem 262144)"
+        log "warning" "--use-gtdbtk-tree needs more than 200 GB of RAM, but the job asks for ${PROKFINDER_PBS_MEM} in queue ${PROKFINDER_PBS_QUEUE}.${OTHER_QUEUES:+ Consider: run-on-cluster --job-queue ${OTHER_QUEUES%%,*} --job-memory 256gb}"
     fi
 fi
 
@@ -284,7 +309,7 @@ EXPORT_VARS=(CHECKM2DB GTDBTK_DATA_PATH)
 #PBS -o ${JOB_LOG}
 
 # Written by Prokfinder (modules/submit-prokfinder-pbs.sh) on $(date +"%Y-%m-%d %H:%M:%S")
-# Resources: change them with the options of "prokfinder run-on-cluster" (--queue, --cpus, --mem, --walltime)
+# Resources: change them with the options of "prokfinder run-on-cluster" (--job-queue, --job-cpus, --job-memory, --job-walltime)
 
 # Change to the folder from where the job was submitted
 cd "\${PBS_O_WORKDIR}" || exit 1
@@ -297,7 +322,7 @@ export GOMAXPROCS=${PROKFINDER_PBS_PPN}
 export PROKFINDER_JOB_RESOURCES="queue ${PROKFINDER_PBS_QUEUE}, ${PROKFINDER_PBS_PPN} CPUs, ${PROKFINDER_PBS_MEM} of RAM, walltime ${PROKFINDER_PBS_WALLTIME}"
 
 # Enable and load the environment modules
-source /etc/profile.d/modules.sh
+source ${MODULE_INIT}
 module load ${PROKFINDER_PBS_MODULES} || { echo "ERROR: could not load the modules: ${PROKFINDER_PBS_MODULES}" >&2; exit 1; }
 EOF
     for MODULE in ${PROKFINDER_PBS_OPTIONAL_MODULES}; do

@@ -122,9 +122,9 @@ assert_cli_error() {
 
 ############ RESOURCES AND download-wf OPTIONS ############
 
-@test "invalid -p and --memory" {
-    run bash "${PF_MAIN}" -p 0 setup
-    assert_cli_error "Invalid number of threads '-p 0'."
+@test "invalid --cpus and --memory" {
+    run bash "${PF_MAIN}" --cpus 0 setup
+    assert_cli_error "Invalid number of CPUs '--cpus 0'."
     run bash "${PF_MAIN}" --memory lots setup
     assert_cli_error "Invalid --memory 'lots'."
     run bash "${PF_MAIN}" --memory 512mb setup
@@ -386,12 +386,32 @@ assert_cli_error() {
     refute_output_contains "ignored: they are options of skDER"
 }
 
+@test "--cpus larger than the CPUs of the PBS job is limited to them (warning)" {
+    make_refdb_markers refdb
+    run env PBS_JOBID=1.fake NCPUS=2 bash "${PF_MAIN}" --refdb-dir refdb -o results --cpus 8 search-genomes -G 40:65
+    assert_output_contains "[WARNING] --cpus 8 is larger than the CPUs of the PBS job (2); using 2."
+    assert_output_contains "Resources used by the programs: 2 CPU(s)"
+}
+
+@test "-p, --threads, --queue, --mem and --walltime do not exist anymore: the error says the option to use" {
+    run bash "${PF_MAIN}" -p 2 setup
+    assert_cli_error "-p does not exist anymore: use --cpus"
+    run bash "${PF_MAIN}" --threads 2 setup
+    assert_cli_error "--threads does not exist anymore: use --cpus"
+    run bash "${PF_MAIN}" run-on-cluster --queue qtime setup
+    assert_cli_error "--queue does not exist anymore: use run-on-cluster --job-queue."
+    run bash "${PF_MAIN}" run-on-cluster --mem 8gb setup
+    assert_cli_error "--mem does not exist anymore: use run-on-cluster --job-memory."
+    run bash "${PF_MAIN}" run-on-cluster --walltime 1:00:00 setup
+    assert_cli_error "--walltime does not exist anymore: use run-on-cluster --job-walltime."
+}
+
 @test "the resources used by the programs are logged only inside a PBS job" {
     make_refdb_markers refdb
-    run bash "${PF_MAIN}" --refdb-dir refdb -o results -p 2 --memory 3gb search-genomes -G 40:65
+    run bash "${PF_MAIN}" --refdb-dir refdb -o results --cpus 2 --memory 3gb search-genomes -G 40:65
     assert_output_contains "Reference databases folder:"
     refute_output_contains "Resources used by the programs"
-    run env PBS_JOBID=1.fake NCPUS=4 bash "${PF_MAIN}" --refdb-dir refdb -o results -p 2 --memory 3gb search-genomes -G 40:65
+    run env PBS_JOBID=1.fake NCPUS=4 bash "${PF_MAIN}" --refdb-dir refdb -o results --cpus 2 --memory 3gb search-genomes -G 40:65
     assert_output_contains "PBS job 1.fake on"
     assert_output_contains "Resources used by the programs: 2 CPU(s), 3 GB of RAM"
 }

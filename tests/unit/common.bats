@@ -353,3 +353,48 @@ EOF'
     run pf_eval 'pf_bacdive_classes temperature_opt'
     assert_output_equals ""
 }
+
+############ CLUSTER PROFILE ############
+
+@test "cluster profile: values, queues and their fields are read from the file" {
+    local P="${PF_TESTS}/data/cluster-profile-test.tsv"
+    run pf_eval "pf_profile_value '${P}' NAME"
+    assert_output_equals "TESTCLUSTER"
+    run pf_eval "pf_profile_value '${P}' MODULES"
+    assert_output_equals "modA busco modB"
+    run pf_eval "pf_profile_value '${P}' NOT_A_KEY"
+    assert_output_equals ""
+    run pf_eval "pf_profile_queues '${P}'"
+    assert_output_equals "small,big"
+    run pf_eval "pf_profile_queue '${P}' big max_mb"
+    assert_output_equals "200000"
+    run pf_eval "pf_profile_queue '${P}' big max_walltime_hours"
+    assert_output_equals "100"
+    run pf_eval "pf_profile_queue '${P}' small default_walltime"
+    assert_output_equals "12:00:00"
+    run pf_eval "pf_profile_queue '${P}' nowhere max_mb"
+    assert_output_equals ""
+}
+
+@test "cluster profile: the profile of the repository and the one of the tests pass the check" {
+    run pf_eval "pf_profile_check '${PF_ROOT}/cluster-profile.tsv'"
+    assert_success
+    run pf_eval "pf_profile_check '${PF_TESTS}/data/cluster-profile-test.tsv'"
+    assert_success
+}
+
+@test "cluster profile: a missing key, an empty queue list and an unknown default queue are reported" {
+    local P="${BATS_TEST_TMPDIR}/p.tsv"
+    grep -v '^MODULES' "${PF_TESTS}/data/cluster-profile-test.tsv" | sed 's/^DEFAULT_QUEUE.*/DEFAULT_QUEUE\tnowhere/' > "${P}"
+    run pf_eval "pf_profile_check '${P}'"
+    assert_failure
+    assert_output_contains "the line MODULES is missing"
+    assert_output_contains "DEFAULT_QUEUE nowhere is not one of the queues (small,big)"
+    grep -v '^QUEUE' "${PF_TESTS}/data/cluster-profile-test.tsv" > "${P}"
+    run pf_eval "pf_profile_check '${P}'"
+    assert_failure
+    assert_output_contains "no QUEUE line"
+    run pf_eval "pf_profile_check '${BATS_TEST_TMPDIR}/nothing.tsv'"
+    assert_failure
+    assert_output_contains "cluster profile not found"
+}
