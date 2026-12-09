@@ -2,7 +2,7 @@
 ## prokfinder - selects, downloads and curates prokaryote genomes (LBCM-UFV)
 ## Template: copy it to the modulefiles folder of the cluster and set "root" to the clone of the repository
 ## (the folder with main-prokfinder.sh). Works with Environment Modules and Lmod.
-proc ModulesHelp { } { puts stderr "Prokfinder 0.5.0 (LBCM-UFV): prokfinder -h" }
+proc ModulesHelp { } { puts stderr "Prokfinder 0.6.0 (LBCM-UFV): prokfinder -h" }
 module-whatis "Prokfinder: selection, download and curation of prokaryote genomes"
 
 set root /PATH/TO/prokfinder-pipeline

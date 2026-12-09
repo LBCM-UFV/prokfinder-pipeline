@@ -280,7 +280,7 @@ STAMP="$(date +%Y%m%d_%H%M%S)"
 PBS_FILE="${JOBS_DIR}/${PROKFINDER_PBS_JOB_NAME}_${STAMP}.pbs"
 JOB_LOG="${JOBS_DIR}/${PROKFINDER_PBS_JOB_NAME}_${STAMP}.log"
 
-# A "prokfinder" environment module loaded at submission (shared installation of the laboratory, e.g., prokfinder/0.5.0):
+# A "prokfinder" environment module loaded at submission (shared installation of the laboratory, e.g., prokfinder/0.6.0):
 # the job loads the same module; otherwise it uses the bin/ folder of this installation
 PROKFINDER_LOADED_MODULE=""
 IFS=':' read -ra LOADED_MODULES <<< "${LOADEDMODULES:-}"

@@ -98,7 +98,7 @@ In both cases the job stops with a clear message if `prokfinder` is not found, a
 ### Shared installation of the laboratory (module)
 
 Clone the repository in a folder of the group and use the modulefile template
-[`modulefiles/prokfinder/0.5.0`](modulefiles/prokfinder/0.5.0) (set `root` to the clone; it only prepends `<root>/bin`
+[`modulefiles/prokfinder/0.6.0`](modulefiles/prokfinder/0.6.0) (set `root` to the clone; it only prepends `<root>/bin`
 to the `PATH`):
 
 ```bash

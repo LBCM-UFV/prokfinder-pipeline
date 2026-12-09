@@ -681,8 +681,8 @@ Só controla a execução: lê a linha de comando, confere programas e bancos, c
 
 ### 5.6 Docker, CI e ferramentas
 
-- `.github/workflows/tests.yml`: roda `tests/run-tests.sh` (unit, cli, module) em push para `main`,
-  `restructure-pipeline`, `docker` e em pull requests, com micromamba e bats-core 1.11.1.
+- `.github/workflows/tests.yml`: roda `tests/run-tests.sh` (unit, cli, module) em push para `main` e em pull
+  requests, com micromamba e bats-core 1.11.1.
 - `.github/workflows/docker-publish.yml`: constrói e publica `jprocha2005/prokfinder`.
 - `tools/build-catalog.py`: gera `catalog.json` (sub-comandos, opções, módulos, funções, dependências, formatos) a
   partir das caixas de ajuda e dos cabeçalhos; `--check` é usado pelos testes.

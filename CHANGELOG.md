@@ -8,6 +8,8 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-08
+
 ### Added
 - `cluster-profile.tsv` and `run-on-cluster --cluster-profile <file>`: the queues of the cluster and their limits (RAM, CPUs,
   walltime), the default CPUs/RAM/queue, the environment modules and the module of Singularity/Apptainer are no longer in
@@ -17,7 +19,7 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
   (`--add-to-path` writes a block in `~/.bashrc` that does not repeat entries, `--uninstall` removes the link and the block,
   and a `prokfinder` that it did not create is never overwritten). `--container docker|singularity|apptainer [--image <image>]`
   installs a wrapper that runs the image instead. The repository has a link `bin/prokfinder`, a modulefile template
-  (`modulefiles/prokfinder/0.5.0`) and `docker/prokfinder-singularity.sh` (Singularity/Apptainer with the same bindings as
+  (`modulefiles/prokfinder/0.6.0`) and `docker/prokfinder-singularity.sh` (Singularity/Apptainer with the same bindings as
   `prokfinder-docker.sh`, `unset SINGULARITY_HOME`, `module load` when the program is not in the PATH). The Docker image has
   `/usr/local/bin/prokfinder`.
 - The job written by `run-on-cluster` puts `<repository>/bin` in the `PATH` (or loads the `prokfinder` module that was loaded at
@@ -132,6 +134,9 @@ Versions 0.1 to 0.4 were not published as GitHub releases; they are reconstructe
   memory grows with the number of CPUs ([GTDB-Tk issue 124](https://github.com/Ecogenomics/GTDBTk/issues/124)).
 
 ### Removed
+- Command-line options (each one is now an error that says what to use): `-p`/`--threads` (use `--cpus`), `download-wf
+  --skip-busco` (BUSCO runs only with `--run-busco`), and `run-on-cluster --queue`, `--mem`, `--cpus`, `--walltime` (use
+  `--job-queue`, `--job-memory`, `--job-cpus`, `--job-walltime`; `--cpus` is now the global option).
 - `download-reference-db-ncbi.sh --taxdump-dir` and `download-reference-db-bacdive.sh --taxdump-dir`.
 
 ### Fixed

@@ -142,10 +142,14 @@ A known problem not fixed yet is a test with `skip "known bug: ..."`, never a de
 
 ## Git
 
-- `main` is the published branch; development happens on feature branches (currently `restructure-pipeline`) and
-  is merged after a real test on the cluster. Ask the maintainer before merging into `main`.
-- Pushing to the branch `docker` (or to `main`, or publishing a release) builds and pushes the Docker image
-  `jprocha2005/prokfinder`.
+- **Work directly on `main`** (decided by the maintainer on 08/12/2026): commit to `main` only with `tests/run-tests.sh`
+  green, and push (GitHub Actions runs the tests again). A short-lived branch only for a large or risky change (e.g.,
+  Nextflow), merged into `main` after a real test on the cluster and then deleted. Push only when the maintainer agrees.
+- **Releases are the stable points**: users run a tag (`vX.Y.Z`), not the latest commit of `main`. A release bumps
+  `PROKFINDER_VERSION` (`main-prokfinder.sh`), `CITATION.cff` (version, date), `modulefiles/prokfinder/<version>` and the
+  CHANGELOG (`Unreleased` -> `[X.Y.Z] - date`), then `gh release create vX.Y.Z`.
+- Every push to `main` builds and pushes the Docker image `jprocha2005/prokfinder:sha-<commit>`; a published release
+  pushes `:vX.Y.Z` and moves `:latest`.
 - Commit messages: imperative summary line in English, then what changed and why.
 - Update `CHANGELOG.md` (`Unreleased`) and `catalog.json` in the same commit as the change (see
   `.claude/skills/update-docs/SKILL.md`).

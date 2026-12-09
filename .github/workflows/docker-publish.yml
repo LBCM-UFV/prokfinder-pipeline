@@ -1,11 +1,11 @@
 name: Docker Image CI/CD
 
 # Builds the Prokfinder image (docker/Dockerfile) and pushes it to Docker Hub (jprocha2005/prokfinder).
-# Tags: a push to main/master/docker -> sha-<commit> and the branch name; a published release -> the release name
+# Tags: a push to main/master -> sha-<commit> and the branch name; a published release -> the release name
 # (e.g., v0.5.0) and "latest" (latest moves only with a release); a manual run -> sha-<commit> plus the optional tag
 on:
   push:
-    branches: [ "main", "master", "docker" ]
+    branches: [ "main", "master" ]
   release:
     types: [published]
   workflow_dispatch:                           # manual run (Actions tab)
